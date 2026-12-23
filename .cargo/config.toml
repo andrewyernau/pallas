@@ -1,0 +1,4 @@
+[env]
+# The tests open many windows at once, and the Vulkan library can crash with that. They draw
+# without the graphics card
+ICED_TEST_BACKEND = "tiny-skia"
