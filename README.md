@@ -1,0 +1,37 @@
+# Pallas
+
+Pallas is a desktop application to run chess tournaments with the FIDE rules. It is meant for arbiters who want something simple, with ordinary menus and one window, that works without an internet connection.
+
+With the current version you can create a Swiss tournament, register the players, pair each round, write down the results and follow the standings. Every tournament is saved on your computer as you work.
+
+Pallas is young and FIDE has not endorsed it. Until it does, check with your federation before using it in a rated tournament.
+
+## The rules it follows
+
+The rounds are paired with the FIDE (Dutch) system in force since February 2026 (C.04.3), with the Baku acceleration as an option (C.04.7). The standings can use most of the individual tie-breaks of C.07, and the engine also calculates the rating changes of B.02, although there is no screen for them yet.
+
+The interface is in Spanish for now. Round robins, team tournaments, the exports to Excel and PDF and the report for FIDE are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
+
+## Building it
+
+You need a recent stable version of [Rust](https://rustup.rs) and a C compiler, because SQLite is compiled with the application.
+
+```sh
+git clone https://github.com/andrewyernau/pallas
+cd pallas
+cargo run --release
+```
+
+The players and the tournaments are kept in a single file called `pallas.db`. On Linux it is in `~/.local/share/pallas`, on Windows in `%APPDATA%\Pallas\data` and on macOS in `~/Library/Application Support/Pallas`. Copy that file to make a backup.
+
+## How it is checked
+
+Pallas does not only trust its own tests. The pairings are compared with those of [bbpPairings](https://github.com/BieremaBoyzProgramming/bbpPairings), an independent program that implements the same rules, and the tie-breaks with the values of TieBreakServer, the reference of the FIDE Technical Commission. A sample of those tournaments is in `tests/fixtures` and runs with `cargo test`.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you start. If Pallas pairs a round in a way that you think is wrong, please open an issue with the tournament and the article of the handbook that it breaks.
+
+## License
+
+Pallas is distributed under the [MIT license](LICENSE).
