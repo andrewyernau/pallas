@@ -1,32 +1,35 @@
-mod model;
-mod database;
-mod app;
-mod ui;
-mod common;
+use std::error::Error;
 
-use eframe::egui;
-#[derive(Default)]
-struct App {}
+use directories::ProjectDirs;
+use iced::Size;
+use pallas::app::App;
+use pallas::database::Database;
+use pallas::ui::theme;
 
-impl App {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        // Customize egui here with cc.egui_ctx.set_fonts and cc.egui_ctx.set_global_style.
-        // Restore app state using cc.storage (requires the "persistence" feature).
-        // Use the cc.gl (a glow::Context) to create graphics shaders and buffers that you can use
-        // for e.g. egui::PaintCallback.
-        Self::default()
-    }
-}
+fn main() -> Result<(), Box<dyn Error>> {
+    let directories = ProjectDirs::from("", "", "Pallas").ok_or("there is no home directory")?;
+    let file = directories.data_dir().join("pallas.db");
+    // Checked before opening the window, to stop with a clear message if the file is not valid
+    App::new(Database::open(&file)?)
+        .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("Hello World!");
-        });
-    }
-}
-
-fn main() {
-    let native_options = eframe::NativeOptions::default();
-    eframe::run_native("Pallas Tournament", native_options, Box::new(|cc| Ok(Box::new(App::new(cc)))));
+    let start = move || {
+        let database = Database::open(&file).expect("the file has just been checked");
+        App::new(database).expect("the file has just been checked")
+    };
+    iced::application(start, App::update, App::view)
+        .title(App::title)
+        .theme(|_: &App| theme::theme())
+        .subscription(App::subscription)
+        .settings(iced::Settings {
+            default_text_size: theme::TEXT_SIZE.into(),
+            ..Default::default()
+        })
+        .window(iced::window::Settings {
+            size: Size::new(1000.0, 700.0),
+            min_size: Some(Size::new(800.0, 620.0)),
+            ..Default::default()
+        })
+        .run()?;
+    Ok(())
 }

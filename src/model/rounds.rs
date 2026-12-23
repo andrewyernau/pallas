@@ -1,21 +1,30 @@
+use serde::{Deserialize, Serialize};
+
 use crate::model::participants::ParticipantId;
 
 pub type RoundNumber = u8;
 pub type BoardNumber = u16;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Round {
-    number: RoundNumber,
-    status: RoundStatus,
+    pub number: RoundNumber,
+    pub status: RoundStatus,
 
-    pairings: Vec<Pairing>, // Here we will allocate all player pairings i-j per round
+    pub pairings: Vec<Pairing>, // Here we will allocate all player pairings i-j per round
     // Vec, not Option: at most one pairing-allocated bye, but several players can request a bye
-    byes: Vec<ByeAssignment>,
+    pub byes: Vec<ByeAssignment>,
 }
 
-/// Pending -> Paired (draft, arbiter reviews) -> Published (locked) -> InProgress -> Completed
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+impl Round {
+    pub fn has_all_results(&self) -> bool {
+        self.pairings.iter().all(|pairing| pairing.result.is_some())
+    }
+}
+
+/// Paired (draft, arbiter reviews) -> Published (locked) -> InProgress -> Completed
+/// A round that has not been paired yet does not exist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RoundStatus {
-    Pending,
     Paired,
     Published,
     InProgress,
@@ -30,16 +39,32 @@ pub enum RoundStatus {
 /// How many points that is (1-0, 2-0...) is decided by the ScoringSystem, not stored here.
 ///
 /// A pairing always has two players. An odd player out is not a pairing, it is a bye.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pairing {
-    board: BoardNumber,
+    pub board: BoardNumber,
 
-    white: ParticipantId,
-    black: ParticipantId,
+    pub white: ParticipantId,
+    pub black: ParticipantId,
 
-    result: Option<GameResult>, // None = not finished yet
+    pub result: Option<GameResult>, // None = not finished yet
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Color {
+    White,
+    Black,
+}
+
+impl Color {
+    pub fn opposite(self) -> Color {
+        match self {
+            Color::White => Color::Black,
+            Color::Black => Color::White,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameOutcome {
     WhiteWin,
     Draw,
@@ -47,7 +72,7 @@ pub enum GameOutcome {
 }
 
 /// Forfeits give points but don't count for rating nor as a played game
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameResult {
     Played(GameOutcome),
 
@@ -58,12 +83,13 @@ pub enum GameResult {
 }
 
 /// No opponent, no color, no rating. Its points come from ByePolicy (derived, not stored)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByeAssignment {
-    participant: ParticipantId,
-    kind: ByeKind,
+    pub participant: ParticipantId,
+    pub kind: ByeKind,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ByeKind {
     PairingAllocated, // odd number of players, usually worth a win
     HalfPoint,        // requested by the player
