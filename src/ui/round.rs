@@ -8,7 +8,7 @@ use super::components::{Column, TableRow, table};
 use super::labels;
 use crate::engine::history::points_after;
 use crate::model::participants::ParticipantId;
-use crate::model::rounds::{BoardNumber, ByeAssignment, ByeKind, Pairing, Round, RoundStatus};
+use crate::model::rounds::{BoardNumber, ByeAssignment, Pairing, Round, RoundStatus};
 use crate::model::tournaments::Tournament;
 
 #[derive(Debug, Clone, Copy)]
@@ -112,12 +112,7 @@ fn pairing_row(
 
 /// Those who do not play go at the end, without a board.
 fn bye_row(tournament: &Tournament, round: &Round, bye: &ByeAssignment) -> TableRow<Message> {
-    let policy = tournament.config().bye_policy;
-    let (reason, points) = match bye.kind {
-        ByeKind::PairingAllocated => ("Bye por ser impares", policy.pairing_allocated),
-        ByeKind::HalfPoint => ("Bye pedido", policy.half_point),
-        ByeKind::ZeroPoint => ("No juega", 0),
-    };
+    let points = labels::bye_points(tournament.config().bye_policy, bye.kind);
     let player = player_cells(tournament, round, bye.participant);
     TableRow {
         cells: vec![
@@ -129,7 +124,7 @@ fn bye_row(tournament: &Tournament, round: &Round, bye: &ByeAssignment) -> Table
             labels::points(points),
             String::new(),
             String::new(),
-            reason.to_string(),
+            labels::bye(bye.kind).to_string(),
             String::new(),
         ],
         is_selected: false,

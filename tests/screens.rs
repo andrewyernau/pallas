@@ -366,3 +366,23 @@ fn the_keyboard_moves_the_selection_between_boards() {
         [None, Some(GameResult::Played(GameOutcome::Draw))]
     );
 }
+
+#[test]
+fn exports_to_excel_and_says_where() {
+    let file = TemporaryFile::new();
+    let mut screen = Screen::open(file.database());
+    create_tournament(&mut screen, "Social");
+
+    // The dialog belongs to the system, so the test starts when the file has been chosen
+    let chosen = file.0.path().join("social 1.2");
+    screen.send(vec![Message::ExportFileChosen(Some(chosen))]);
+    let saved = file.0.path().join("social 1.2.xlsx");
+    assert!(saved.exists());
+    assert!(screen.shows(&format!("Se ha guardado {}.", saved.display())));
+    screen.click("Aceptar");
+
+    let impossible = file.0.path().join("missing").join("social.xlsx");
+    screen.send(vec![Message::ExportFileChosen(Some(impossible.clone()))]);
+    assert!(!impossible.exists());
+    assert!(!screen.shows(&format!("Se ha guardado {}.", impossible.display())));
+}

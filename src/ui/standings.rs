@@ -50,11 +50,7 @@ pub fn view<'a, M: Clone + 'a>(
         })
     });
 
-    let rounds = tournament.rounds().iter();
-    let heading = match rounds.filter(|round| round.has_all_results()).count() {
-        0 => "Clasificación inicial".to_string(),
-        rounds => format!("Clasificación tras la ronda {rounds}"),
-    };
+    let heading = labels::standings_title(tournament);
     column![text(heading), table(&columns, rows)]
         .spacing(6)
         .into()

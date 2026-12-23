@@ -23,6 +23,7 @@ pub enum Command {
     OpenTournament,
     CloseTournament,
     DeleteTournament,
+    ExportToExcel,
     Quit,
 
     EditTournament,
@@ -92,6 +93,7 @@ impl Menu {
                     Command::OpenTournament,
                     Command::CloseTournament,
                 ],
+                &[Command::ExportToExcel],
                 &[Command::DeleteTournament],
                 &[Command::Quit],
             ],
@@ -150,6 +152,7 @@ impl Command {
             Command::OpenTournament => "Abrir torneo",
             Command::CloseTournament => "Cerrar torneo",
             Command::DeleteTournament => "Borrar torneo...",
+            Command::ExportToExcel => "Exportar a Excel...",
             Command::Quit => "Salir",
             Command::EditTournament => "Datos del torneo...",
             Command::CloseRegistration => "Cerrar inscripción",
