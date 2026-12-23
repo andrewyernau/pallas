@@ -1,0 +1,314 @@
+//! Dialog to add a player to the tournament or to correct their data.
+
+use iced::Element;
+use iced::Fill;
+use iced::widget::{button, column, container, row, text};
+
+use super::components::{Choice, choice_list, dialog, field, input, push_button};
+use super::{labels, theme};
+use crate::model::players::{ListedRating, Player, PlayerId, Rating, Title};
+use crate::model::tournaments::{GameCategory, Tournament};
+
+pub const LAST_NAME_INPUT: &str = "player-last-name";
+
+/// Known players offered while the last name is typed
+const MAXIMUM_SUGGESTIONS: usize = 5;
+
+/// The most common one, for players below 2400 with at least 30 games
+const DEFAULT_K_FACTOR: u8 = 20;
+
+/// The inputs keep the text as it was typed. It is checked when the form is sent.
+pub struct PlayerForm {
+    /// The player before the changes. It is blank for a new one.
+    player: Player,
+    is_new: bool,
+    /// Rating shown in the form
+    category: GameCategory,
+    /// Everybody in the database, to offer them without typing their data again
+    known_players: Vec<Player>,
+
+    last_name: String,
+    first_name: String,
+    rating: String,
+    k_factor: u8,
+    title: Option<Title>,
+    federation: String,
+    fide_id: String,
+
+    errors: Vec<(Input, String)>,
+    /// Who has just been added
+    notice: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    LastName,
+    FirstName,
+    Rating,
+    Federation,
+    FideId,
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    Typed(Input, String),
+    KFactorChosen(u8),
+    TitleChosen(Option<Title>),
+    AddKnown(PlayerId),
+    Submit,
+    Cancel,
+}
+
+pub enum Action {
+    None,
+    Cancel,
+    /// Save this new player and add them to the tournament
+    Add(Box<Player>),
+    AddKnown(PlayerId),
+    /// Save the changes of a player that is already in the tournament
+    Save(Box<Player>),
+}
+
+impl PlayerForm {
+    pub fn new(
+        id: PlayerId,
+        category: GameCategory,
+        known_players: Vec<Player>,
+        notice: String,
+    ) -> Self {
+        let blank = Player {
+            id,
+            first_name: String::new(),
+            last_name: String::new(),
+            national_id: None,
+            fide_id: None,
+            federation: None,
+            title: None,
+            standard_rating: None,
+            rapid_rating: None,
+            blitz_rating: None,
+        };
+        PlayerForm {
+            is_new: true,
+            notice,
+            ..Self::edit(blank, category, known_players)
+        }
+    }
+
+    pub fn edit(player: Player, category: GameCategory, known_players: Vec<Player>) -> Self {
+        let listed = player.listed_rating(category);
+        PlayerForm {
+            is_new: false,
+            category,
+            known_players,
+            last_name: player.last_name.clone(),
+            first_name: player.first_name.clone(),
+            rating: listed.map_or(String::new(), |listed| listed.rating.0.to_string()),
+            k_factor: listed.map_or(DEFAULT_K_FACTOR, |listed| listed.k_factor),
+            title: player.title,
+            federation: player.federation.clone().unwrap_or_default(),
+            fide_id: player.fide_id.map_or(String::new(), |id| id.to_string()),
+            errors: Vec::new(),
+            notice: String::new(),
+            player,
+        }
+    }
+
+    pub fn update(&mut self, message: Message) -> Action {
+        match message {
+            Message::Typed(input, value) => {
+                self.errors.retain(|(with_error, _)| *with_error != input);
+                match input {
+                    Input::LastName => self.last_name = value,
+                    Input::FirstName => self.first_name = value,
+                    Input::Rating => self.rating = value,
+                    Input::Federation => self.federation = value.to_uppercase(),
+                    Input::FideId => self.fide_id = value,
+                }
+            }
+            Message::KFactorChosen(k_factor) => self.k_factor = k_factor,
+            Message::TitleChosen(title) => self.title = title,
+            Message::AddKnown(id) => return Action::AddKnown(id),
+            Message::Cancel => return Action::Cancel,
+            Message::Submit => match self.read() {
+                Ok(player) if self.is_new => return Action::Add(Box::new(player)),
+                Ok(player) => return Action::Save(Box::new(player)),
+                Err(errors) => self.errors = errors,
+            },
+        }
+        Action::None
+    }
+
+    /// Checks every input and returns all the errors at once.
+    fn read(&self) -> Result<Player, Vec<(Input, String)>> {
+        let mut errors = Vec::new();
+        let last_name = self.last_name.trim().to_string();
+        if last_name.is_empty() {
+            errors.push((Input::LastName, "Escribe los apellidos.".to_string()));
+        }
+
+        let rating: Option<u16> = self.rating.trim().parse().ok();
+        let is_unrated = self.rating.trim().is_empty();
+        if !is_unrated && !rating.is_some_and(|rating| (100..=3500).contains(&rating)) {
+            let error = "Escribe un Elo entre 100 y 3500, o déjalo vacío.";
+            errors.push((Input::Rating, error.to_string()));
+        }
+
+        let federation = self.federation.trim().to_string();
+        let is_code = federation.len() == 3 && federation.chars().all(|c| c.is_ascii_uppercase());
+        if !federation.is_empty() && !is_code {
+            errors.push((Input::Federation, "Son tres letras, como ESP.".to_string()));
+        }
+
+        let fide_id: Option<u32> = self.fide_id.trim().parse().ok().filter(|&id| id > 0);
+        if !self.fide_id.trim().is_empty() && fide_id.is_none() {
+            errors.push((Input::FideId, "El ID FIDE solo tiene números.".to_string()));
+        }
+        let owner = self.known_players.iter().find(|known| {
+            fide_id.is_some() && known.fide_id == fide_id && known.id != self.player.id
+        });
+        if let Some(owner) = owner {
+            let name = labels::full_name(&owner.last_name, &owner.first_name);
+            errors.push((Input::FideId, format!("Ese ID ya es de {name}.")));
+        }
+
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        // What the form does not show stays as it was
+        let mut player = self.player.clone();
+        player.last_name = last_name;
+        player.first_name = self.first_name.trim().to_string();
+        player.fide_id = fide_id;
+        player.federation = (!federation.is_empty()).then_some(federation);
+        player.title = self.title;
+        let listed = rating.map(|rating| ListedRating {
+            rating: Rating(rating),
+            k_factor: self.k_factor,
+        });
+        player.set_listed_rating(self.category, listed);
+        Ok(player)
+    }
+
+    /// Known players whose last name starts with the typed text and are not in the tournament.
+    fn suggestions(&self, tournament: &Tournament) -> Vec<&Player> {
+        let typed = self.last_name.trim().to_lowercase();
+        if !self.is_new || typed.chars().count() < 2 {
+            return Vec::new();
+        }
+        let is_registered = |id| tournament.participants().iter().any(|p| p.player_id == id);
+        self.known_players
+            .iter()
+            .filter(|player| player.last_name.to_lowercase().starts_with(&typed))
+            .filter(|player| !is_registered(player.id))
+            .take(MAXIMUM_SUGGESTIONS)
+            .collect()
+    }
+}
+
+/// View
+impl PlayerForm {
+    pub fn view(&self, tournament: &Tournament) -> Element<'_, Message> {
+        let rating_label = match self.category {
+            GameCategory::Standard => "Elo clásico",
+            GameCategory::Rapid => "Elo rápido",
+            GameCategory::Blitz => "Elo relámpago",
+        };
+        let k_factors = [40, 20, 10].map(|k| Choice::new(k, k.to_string())).to_vec();
+        let mut titles = vec![Choice::new(None, "Sin título")];
+        titles.extend(Title::ALL.map(|title| Choice::new(Some(title), title.abbreviation())));
+
+        let content = column![
+            self.typed(
+                "Apellidos",
+                LAST_NAME_INPUT,
+                Input::LastName,
+                &self.last_name
+            ),
+            self.view_suggestions(tournament),
+            self.typed(
+                "Nombre",
+                "player-first-name",
+                Input::FirstName,
+                &self.first_name
+            ),
+            self.typed(rating_label, "player-rating", Input::Rating, &self.rating),
+            self.view_standard_rating_note(),
+            field(
+                "K",
+                choice_list(k_factors, Some(&self.k_factor), Message::KFactorChosen).width(110),
+                None
+            ),
+            field(
+                "Título",
+                choice_list(titles, Some(&self.title), Message::TitleChosen).width(110),
+                None
+            ),
+            self.typed(
+                "Federación",
+                "player-federation",
+                Input::Federation,
+                &self.federation
+            ),
+            self.typed("ID FIDE", "player-fide-id", Input::FideId, &self.fide_id),
+            text(&self.notice),
+        ]
+        .spacing(6);
+
+        let (title, accept, cancel) = if self.is_new {
+            ("Añadir jugador", "Añadir", "Cerrar")
+        } else {
+            ("Modificar jugador", "Aceptar", "Cancelar")
+        };
+        let buttons = row![
+            push_button(accept).on_press(Message::Submit),
+            push_button(cancel).on_press(Message::Cancel),
+        ]
+        .spacing(6);
+        dialog(title, 480.0, content, buttons)
+    }
+
+    fn view_suggestions(&self, tournament: &Tournament) -> Option<Element<'_, Message>> {
+        let suggestions = self.suggestions(tournament);
+        if suggestions.is_empty() {
+            return None;
+        }
+        let mut list = column![];
+        for player in suggestions {
+            let listed = player
+                .listed_rating(self.category)
+                .or(player.standard_rating);
+            let rating = listed.map_or(String::new(), |listed| listed.rating.0.to_string());
+            let name = labels::full_name(&player.last_name, &player.first_name);
+            let entry = button(row![text(name).width(Fill), text(rating)].spacing(6))
+                .width(Fill)
+                .padding([3, 6])
+                .style(theme::menu_item(false))
+                .on_press(Message::AddKnown(player.id));
+            list = list.push(entry);
+        }
+        let list = container(list).padding(1).style(theme::list);
+        Some(field("Ya guardados", list, None))
+    }
+
+    /// In rapid and blitz the standard rating is used if the player has no other.
+    fn view_standard_rating_note(&self) -> Option<Element<'_, Message>> {
+        let standard = self.player.standard_rating?;
+        let is_used = self.category != GameCategory::Standard && self.rating.trim().is_empty();
+        let note = format!("Si está vacío se usa el clásico, {}.", standard.rating.0);
+        is_used.then(|| field("", text(note), None))
+    }
+
+    fn typed<'a>(
+        &'a self,
+        label: &'a str,
+        id: &'static str,
+        which: Input,
+        value: &str,
+    ) -> Element<'a, Message> {
+        let error = self.errors.iter().find(|(input, _)| *input == which);
+        let control =
+            input(id, value, move |text| Message::Typed(which, text)).on_submit(Message::Submit);
+        field(label, control, error.map(|(_, error)| error.as_str()))
+    }
+}
