@@ -30,6 +30,14 @@ The tests replay tournaments that other programs have paired. The sample in the 
 PALLAS_TRF_DIR=/path/to/files cargo test --release --test dutch_pairings
 ```
 
+## Changing the life of the tournament
+
+What can be done in each status of the tournament and of its rounds is also written in TLA+, in `spec/Tournament.tla`. When you change one, change the other and run this script, which needs Java.
+
+```sh
+spec/check.sh
+```
+
 ## License
 
 By contributing you agree that your work is distributed under the [MIT license](LICENSE) of the project.

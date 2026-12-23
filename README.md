@@ -28,6 +28,8 @@ The players and the tournaments are kept in a single file called `pallas.db`. On
 
 Pallas does not only trust its own tests. The pairings are compared with those of [bbpPairings](https://github.com/BieremaBoyzProgramming/bbpPairings), an independent program that implements the same rules, and the tie-breaks with the values of TieBreakServer, the reference of the FIDE Technical Commission. A sample of those tournaments is in `tests/fixtures` and runs with `cargo test`.
 
+What the arbiter can do at each moment, from the draft of the tournament to the archive, is specified in TLA+ in [spec/Tournament.tla](spec/Tournament.tla). TLC visits every state of a small tournament to look for a case that breaks the rules, and a test walks through the same states with the Rust code to confirm that it does what the specification says.
+
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before you start. If Pallas pairs a round in a way that you think is wrong, please open an issue with the tournament and the article of the handbook that it breaks.

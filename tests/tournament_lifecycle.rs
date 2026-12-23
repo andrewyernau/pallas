@@ -185,6 +185,17 @@ fn late_entries_withdrawals_and_byes() {
 }
 
 #[test]
+fn unregistering_forgets_the_requested_byes() {
+    let mut tournament = draft(2);
+    let player = tournament.register(&test_player(1, None)).unwrap();
+    tournament.request_half_point_bye(player, 1).unwrap();
+    tournament.unregister(player).unwrap();
+    // The player registers again and gets the same id, because there is nobody else
+    assert_eq!(tournament.register(&test_player(1, None)).unwrap(), player);
+    assert_eq!(tournament.requested_bye(player, 1), None);
+}
+
+#[test]
 fn requested_byes_have_a_limit() {
     let mut config = test_config(3);
     config.bye_policy.max_requested_byes = 1;
