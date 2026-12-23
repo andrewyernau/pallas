@@ -2,6 +2,7 @@ mod common;
 
 use common::{started_tournament, test_config, test_player};
 use pallas::common::date::Date;
+use pallas::database::Database;
 use pallas::model::participants::ParticipantId;
 use pallas::model::players::Title;
 use pallas::model::rounds::{ByeKind, Color, GameOutcome, GameResult, RoundStatus};
@@ -209,6 +210,28 @@ fn reports_when_no_legal_pairing_exists() {
         tournament.pair_next_round(),
         Err(TournamentError::Pairing(_))
     ));
+}
+
+#[test]
+fn a_tournament_in_play_is_saved_and_continues_the_same() {
+    let mut tournament = draft(3);
+    for number in 1..=5 {
+        tournament
+            .register(&test_player(number, Some(2000 - number as u16)))
+            .unwrap();
+    }
+    tournament.mark_ready().unwrap();
+    tournament.start(Color::Black).unwrap();
+    play_round(&mut tournament);
+
+    let database = Database::open_in_memory().unwrap();
+    database.save_tournament(&tournament).unwrap();
+    let mut loaded = database.tournament(tournament.id()).unwrap().unwrap();
+    assert_eq!(format!("{loaded:?}"), format!("{tournament:?}"));
+
+    play_round(&mut tournament);
+    play_round(&mut loaded);
+    assert_eq!(format!("{loaded:?}"), format!("{tournament:?}"));
 }
 
 #[test]
