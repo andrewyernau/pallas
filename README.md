@@ -4,7 +4,7 @@ Pallas is a desktop application to run chess tournaments with the FIDE rules. It
 
 With the current version you can create a Swiss tournament, register the players, pair each round, write down the results and follow the standings. Every tournament is saved on your computer as you work.
 
-Pallas is young and FIDE has not endorsed it. Until it does, check with your federation before using it in a rated tournament.
+Pallas is young and FIDE has not endorsed it. Until it does, check with your federation before using it in a rated tournament. The document about the [FIDE endorsement](docs/fide-endorsement.md) explains what is done and what is missing.
 
 ## The rules it follows
 
@@ -26,7 +26,7 @@ The players and the tournaments are kept in a single file called `pallas.db`. On
 
 ## How it is checked
 
-Pallas does not only trust its own tests. The pairings are compared with those of [bbpPairings](https://github.com/BieremaBoyzProgramming/bbpPairings), an independent program that implements the same rules, and the tie-breaks with the values of TieBreakServer, the reference of the FIDE Technical Commission. A sample of those tournaments is in `tests/fixtures` and runs with `cargo test`.
+Pallas does not only trust its own tests. The pairings are compared with those of [bbpPairings](https://github.com/BieremaBoyzProgramming/bbpPairings), an independent program that implements the same rules, and the tie-breaks with the values of TieBreakServer, the reference of the FIDE Technical Commission. A sample of those tournaments is in `tests/fixtures` and runs with `cargo test`, and each change is also compared with bbpPairings in a thousand random tournaments.
 
 What the arbiter can do at each moment, from the draft of the tournament to the archive, is specified in TLA+ in [spec/Tournament.tla](spec/Tournament.tla). TLC visits every state of a small tournament to look for a case that breaks the rules, and a test walks through the same states with the Rust code to confirm that it does what the specification says.
 

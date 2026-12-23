@@ -24,10 +24,10 @@ The code should be easy to read a year from now. Prefer the direct solution, cle
 
 The code in `src/engine` implements the FIDE rules, and each rule names the article that it comes from. If you touch it, keep those references and add a test for the case that you are fixing.
 
-The tests replay tournaments that other programs have paired. The sample in the repository is small, so changes to the pairings or to the tie-breaks should also be compared with a larger set. Generate the tournaments with [bbpPairings](https://github.com/BieremaBoyzProgramming/bbpPairings), put the TRF files in a directory and run this.
+The tests replay tournaments that other programs have paired. The sample in the repository is small, so changes to the pairings should also be compared with a larger set. This script generates it with [bbpPairings](https://github.com/BieremaBoyzProgramming/bbpPairings) on Linux.
 
 ```sh
-PALLAS_TRF_DIR=/path/to/files cargo test --release --test dutch_pairings
+tests/tools/compare_with_bbp_pairings.sh 5000
 ```
 
 ## Changing the life of the tournament
