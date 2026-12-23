@@ -3,7 +3,6 @@
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 
-use chrono::Datelike;
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{column, container, operation, row, stack, text};
 use iced::{Element, Fill, Subscription, Task};
@@ -850,7 +849,7 @@ fn view_notice(notice: &Notice) -> Element<'_, Message> {
 }
 
 fn today() -> Date {
-    let now = chrono::Local::now();
+    let now = jiff::ZonedDateTime::now();
     Date::new(now.year() as u32, now.month() as u8, now.day() as u8)
         .expect("the date of the system exists")
 }
