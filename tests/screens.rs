@@ -3,7 +3,7 @@
 #[path = "common/screen.rs"]
 mod screen;
 
-use pallas::app::Message;
+use pallas::app::{ExportFormat, Message};
 use pallas::database::Database;
 use pallas::model::rounds::{GameOutcome, GameResult};
 use pallas::model::tournaments::{GameCategory, TournamentStatus};
@@ -375,14 +375,20 @@ fn exports_to_excel_and_says_where() {
 
     // The dialog belongs to the system, so the test starts when the file has been chosen
     let chosen = file.0.path().join("social 1.2");
-    screen.send(vec![Message::ExportFileChosen(Some(chosen))]);
+    screen.send(vec![Message::ExportFileChosen(
+        ExportFormat::Excel,
+        Some(chosen),
+    )]);
     let saved = file.0.path().join("social 1.2.xlsx");
     assert!(saved.exists());
     assert!(screen.shows(&format!("Se ha guardado {}.", saved.display())));
     screen.click("Aceptar");
 
     let impossible = file.0.path().join("missing").join("social.xlsx");
-    screen.send(vec![Message::ExportFileChosen(Some(impossible.clone()))]);
+    screen.send(vec![Message::ExportFileChosen(
+        ExportFormat::Excel,
+        Some(impossible.clone()),
+    )]);
     assert!(!impossible.exists());
     assert!(!screen.shows(&format!("Se ha guardado {}.", impossible.display())));
 }

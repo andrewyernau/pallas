@@ -53,6 +53,9 @@ fn write_sheet(
                 Cell::Number(number) => {
                     sheet.write_number(sheet_row, column, *number)?;
                 }
+                Cell::Points(points) => {
+                    sheet.write_number(sheet_row, column, f64::from(*points) / 2.0)?;
+                }
             }
         }
     }

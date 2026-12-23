@@ -1,7 +1,7 @@
 //! The tables that are exported, the same for every format.
 
 use crate::engine::history::points_after;
-use crate::engine::standings::standings;
+use crate::engine::standings;
 use crate::model::participants::{Participant, ParticipantId};
 use crate::model::players::Title;
 use crate::model::rounds::{Pairing, Round};
@@ -24,6 +24,7 @@ pub enum Cell {
     Empty,
     Text(String),
     Number(f64),
+    Points(HalfPoints),
 }
 
 /// The players, every round and the standings.
@@ -31,12 +32,12 @@ pub fn all_listings(tournament: &Tournament) -> Vec<Listing> {
     let mut listings = vec![players(tournament)];
     listings.extend(tournament.rounds().iter().map(|r| round(tournament, r)));
     if !tournament.rounds().is_empty() {
-        listings.push(final_standings(tournament));
+        listings.push(standings(tournament));
     }
     listings
 }
 
-fn players(tournament: &Tournament) -> Listing {
+pub fn players(tournament: &Tournament) -> Listing {
     let row = |participant: &Participant| {
         vec![
             number(participant.pairing_number),
@@ -65,7 +66,7 @@ fn players(tournament: &Tournament) -> Listing {
 }
 
 /// The boards and, after them, those who do not play.
-fn round(tournament: &Tournament, round: &Round) -> Listing {
+pub fn round(tournament: &Tournament, round: &Round) -> Listing {
     let mut rows: Vec<Vec<Cell>> = round
         .pairings
         .iter()
@@ -80,7 +81,7 @@ fn round(tournament: &Tournament, round: &Round) -> Listing {
             name,
             rating,
             before,
-            points(received),
+            Cell::Points(received),
             Cell::Empty,
             Cell::Empty,
             text(labels::bye(bye.kind)),
@@ -139,19 +140,19 @@ fn player_cells(tournament: &Tournament, round: &Round, id: ParticipantId) -> [C
             number(participant.pairing_number),
             name(participant),
             optional(participant.rating_at_start.map(|rating| rating.0)),
-            points(before),
+            Cell::Points(before),
         ],
-        None => [Cell::Empty, Cell::Empty, Cell::Empty, points(before)],
+        None => [Cell::Empty, Cell::Empty, Cell::Empty, Cell::Points(before)],
     }
 }
 
-fn final_standings(tournament: &Tournament) -> Listing {
+pub fn standings(tournament: &Tournament) -> Listing {
     let tie_breaks = &tournament.config().tie_breaks;
     let mut columns = vec!["Puesto", "N.º", "Título", "Nombre", "Fed.", "Elo", "Puntos"];
     columns.extend(tie_breaks.iter().map(|tie_break| tie_break.acronym()));
 
     let mut rows = Vec::new();
-    for standing in standings(tournament, tie_breaks) {
+    for standing in standings::standings(tournament, tie_breaks) {
         let Some(participant) = tournament.participant(standing.participant) else {
             continue;
         };
@@ -162,7 +163,7 @@ fn final_standings(tournament: &Tournament) -> Listing {
             name(participant),
             federation(participant),
             optional(participant.rating_at_start.map(|rating| rating.0)),
-            points(standing.points),
+            Cell::Points(standing.points),
         ];
         // Two decimals, like on the screen
         let values = standing.tie_breaks.iter();
@@ -191,10 +192,6 @@ fn number(value: impl Into<f64>) -> Cell {
 
 fn optional(value: Option<impl Into<f64>>) -> Cell {
     value.map_or(Cell::Empty, number)
-}
-
-fn points(points: HalfPoints) -> Cell {
-    Cell::Number(f64::from(points) / 2.0)
 }
 
 fn name(participant: &Participant) -> Cell {
