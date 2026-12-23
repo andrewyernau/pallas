@@ -1,3 +1,6 @@
+// Without this, Windows opens a console behind the window
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::error::Error;
 
 use directories::ProjectDirs;
