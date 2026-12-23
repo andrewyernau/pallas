@@ -3,9 +3,10 @@
 use crate::common::date::Date;
 use crate::engine::pairing::PairingError;
 use crate::model::participants::Participant;
-use crate::model::rounds::{GameOutcome, GameResult};
+use crate::model::rounds::{ByeKind, GameOutcome, GameResult};
 use crate::model::tournaments::{
-    GameCategory, HalfPoints, TieBreak, TournamentError, TournamentStatus, ValidationProblem,
+    ByePolicy, GameCategory, HalfPoints, TieBreak, Tournament, TournamentError, TournamentStatus,
+    ValidationProblem,
 };
 
 pub fn date(date: Date) -> String {
@@ -104,6 +105,31 @@ pub fn result(result: GameResult) -> &'static str {
         GameResult::WhiteForfeitWin => "+ - -",
         GameResult::BlackForfeitWin => "- - +",
         GameResult::DoubleForfeit => "- - -",
+    }
+}
+
+/// Why somebody does not play a round.
+pub fn bye(kind: ByeKind) -> &'static str {
+    match kind {
+        ByeKind::PairingAllocated => "Bye por ser impares",
+        ByeKind::HalfPoint => "Bye pedido",
+        ByeKind::ZeroPoint => "No juega",
+    }
+}
+
+pub fn bye_points(policy: ByePolicy, kind: ByeKind) -> HalfPoints {
+    match kind {
+        ByeKind::PairingAllocated => policy.pairing_allocated,
+        ByeKind::HalfPoint => policy.half_point,
+        ByeKind::ZeroPoint => 0,
+    }
+}
+
+pub fn standings_title(tournament: &Tournament) -> String {
+    let rounds = tournament.rounds().iter();
+    match rounds.filter(|round| round.has_all_results()).count() {
+        0 => "Clasificación inicial".to_string(),
+        rounds => format!("Clasificación tras la ronda {rounds}"),
     }
 }
 

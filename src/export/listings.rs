@@ -1,0 +1,210 @@
+//! The tables that are exported, the same for every format.
+
+use crate::engine::history::points_after;
+use crate::engine::standings::standings;
+use crate::model::participants::{Participant, ParticipantId};
+use crate::model::players::Title;
+use crate::model::rounds::{Pairing, Round};
+use crate::model::tournaments::{HalfPoints, Tournament};
+use crate::ui::labels;
+
+pub struct Listing {
+    /// Short name, for the sheet of the workbook
+    pub name: String,
+    pub title: String,
+    pub columns: Vec<&'static str>,
+    pub rows: Vec<Vec<Cell>>,
+}
+
+/// The columns with the names of people. The others are short.
+pub const NAME_COLUMNS: [&str; 3] = ["Nombre", "Blancas", "Negras"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cell {
+    Empty,
+    Text(String),
+    Number(f64),
+}
+
+/// The players, every round and the standings.
+pub fn all_listings(tournament: &Tournament) -> Vec<Listing> {
+    let mut listings = vec![players(tournament)];
+    listings.extend(tournament.rounds().iter().map(|r| round(tournament, r)));
+    if !tournament.rounds().is_empty() {
+        listings.push(final_standings(tournament));
+    }
+    listings
+}
+
+fn players(tournament: &Tournament) -> Listing {
+    let row = |participant: &Participant| {
+        vec![
+            number(participant.pairing_number),
+            title(participant),
+            name(participant),
+            optional(participant.rating_at_start.map(|rating| rating.0)),
+            optional(participant.k_factor),
+            federation(participant),
+            optional(participant.fide_id),
+        ]
+    };
+    Listing {
+        name: "Jugadores".to_string(),
+        title: "Lista de jugadores".to_string(),
+        columns: vec![
+            "N.º",
+            "Título",
+            "Nombre",
+            "Elo",
+            "K",
+            "Federación",
+            "ID FIDE",
+        ],
+        rows: tournament.participants().iter().map(row).collect(),
+    }
+}
+
+/// The boards and, after them, those who do not play.
+fn round(tournament: &Tournament, round: &Round) -> Listing {
+    let mut rows: Vec<Vec<Cell>> = round
+        .pairings
+        .iter()
+        .map(|pairing| pairing_row(tournament, round, pairing))
+        .collect();
+    for bye in &round.byes {
+        let [number, name, rating, before] = player_cells(tournament, round, bye.participant);
+        let received = labels::bye_points(tournament.config().bye_policy, bye.kind);
+        rows.push(vec![
+            Cell::Empty,
+            number,
+            name,
+            rating,
+            before,
+            points(received),
+            Cell::Empty,
+            Cell::Empty,
+            text(labels::bye(bye.kind)),
+            Cell::Empty,
+        ]);
+    }
+    Listing {
+        name: format!("Ronda {}", round.number),
+        title: format!(
+            "Ronda {} de {}",
+            round.number,
+            tournament.config().number_of_rounds
+        ),
+        columns: vec![
+            "Mesa",
+            "N.º",
+            "Blancas",
+            "Elo",
+            "Puntos",
+            "Resultado",
+            "Puntos",
+            "N.º",
+            "Negras",
+            "Elo",
+        ],
+        rows,
+    }
+}
+
+fn pairing_row(tournament: &Tournament, round: &Round, pairing: &Pairing) -> Vec<Cell> {
+    let [white_number, white_name, white_rating, white_points] =
+        player_cells(tournament, round, pairing.white);
+    let [black_number, black_name, black_rating, black_points] =
+        player_cells(tournament, round, pairing.black);
+    vec![
+        number(pairing.board),
+        white_number,
+        white_name,
+        white_rating,
+        white_points,
+        pairing
+            .result
+            .map_or(Cell::Empty, |result| text(labels::result(result))),
+        black_points,
+        black_number,
+        black_name,
+        black_rating,
+    ]
+}
+
+/// Number, name, rating and points before the round.
+fn player_cells(tournament: &Tournament, round: &Round, id: ParticipantId) -> [Cell; 4] {
+    let before = points_after(tournament, id, usize::from(round.number) - 1);
+    match tournament.participant(id) {
+        Some(participant) => [
+            number(participant.pairing_number),
+            name(participant),
+            optional(participant.rating_at_start.map(|rating| rating.0)),
+            points(before),
+        ],
+        None => [Cell::Empty, Cell::Empty, Cell::Empty, points(before)],
+    }
+}
+
+fn final_standings(tournament: &Tournament) -> Listing {
+    let tie_breaks = &tournament.config().tie_breaks;
+    let mut columns = vec!["Puesto", "N.º", "Título", "Nombre", "Fed.", "Elo", "Puntos"];
+    columns.extend(tie_breaks.iter().map(|tie_break| tie_break.acronym()));
+
+    let mut rows = Vec::new();
+    for standing in standings(tournament, tie_breaks) {
+        let Some(participant) = tournament.participant(standing.participant) else {
+            continue;
+        };
+        let mut row = vec![
+            Cell::Number(standing.rank as f64),
+            number(participant.pairing_number),
+            title(participant),
+            name(participant),
+            federation(participant),
+            optional(participant.rating_at_start.map(|rating| rating.0)),
+            points(standing.points),
+        ];
+        // Two decimals, like on the screen
+        let values = standing.tie_breaks.iter();
+        row.extend(values.map(|value| Cell::Number((value * 100.0).round() / 100.0 + 0.0)));
+        rows.push(row);
+    }
+    Listing {
+        name: "Clasificación".to_string(),
+        title: labels::standings_title(tournament),
+        columns,
+        rows,
+    }
+}
+
+fn text(value: &str) -> Cell {
+    if value.is_empty() {
+        Cell::Empty
+    } else {
+        Cell::Text(value.to_string())
+    }
+}
+
+fn number(value: impl Into<f64>) -> Cell {
+    Cell::Number(value.into())
+}
+
+fn optional(value: Option<impl Into<f64>>) -> Cell {
+    value.map_or(Cell::Empty, number)
+}
+
+fn points(points: HalfPoints) -> Cell {
+    Cell::Number(f64::from(points) / 2.0)
+}
+
+fn name(participant: &Participant) -> Cell {
+    text(&labels::participant_name(participant))
+}
+
+fn title(participant: &Participant) -> Cell {
+    text(participant.title.map_or("", Title::abbreviation))
+}
+
+fn federation(participant: &Participant) -> Cell {
+    text(participant.federation.as_deref().unwrap_or(""))
+}

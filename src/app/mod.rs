@@ -2,6 +2,7 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
+use std::path::PathBuf;
 
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{column, container, operation, row, stack, text};
@@ -10,6 +11,7 @@ use iced::{Element, Fill, Subscription, Task};
 use crate::common::date::Date;
 use crate::database::{Database, DatabaseError};
 use crate::engine::standings::{Standing, standings};
+use crate::export;
 use crate::model::participants::{Participant, ParticipantStatus};
 use crate::model::players::{Player, PlayerId};
 use crate::model::rounds::{
@@ -81,6 +83,8 @@ pub enum Message {
     StartForm(start_form::Message),
     TournamentForm(tournament_form::Message),
     PlayerForm(player_form::Message),
+    /// None when the dialog to choose the file was cancelled
+    ExportFileChosen(Option<PathBuf>),
     NoticeAccepted,
     NoticeCancelled,
     FocusNext,
@@ -192,6 +196,9 @@ impl App {
                 }
             }
 
+            Message::ExportFileChosen(Some(file)) => self.export_to_excel(file),
+            Message::ExportFileChosen(None) => {}
+
             Message::NoticeAccepted => {
                 let question = self.notice.take().and_then(|notice| notice.question);
                 match question {
@@ -270,7 +277,7 @@ impl App {
         match command {
             Command::NewTournament | Command::Quit => true,
             Command::OpenTournament => false,
-            Command::CloseTournament | Command::DeleteTournament => true,
+            Command::CloseTournament | Command::DeleteTournament | Command::ExportToExcel => true,
 
             Command::EditTournament | Command::CloseRegistration => is_draft,
             Command::ReopenRegistration | Command::StartTournament => is_ready,
@@ -338,6 +345,11 @@ impl App {
                         text: format!("¿Borrar el torneo {}?", tournament.name()),
                         question: Some(Question::DeleteTournament(tournament.id())),
                     });
+                }
+            }
+            Command::ExportToExcel => {
+                if let Some(tournament) = &self.tournament {
+                    return Ok(choose_excel_file(tournament.name()));
                 }
             }
             Command::Quit => return Ok(iced::exit()),
@@ -718,6 +730,21 @@ impl App {
         Ok(())
     }
 
+    fn export_to_excel(&mut self, mut file: PathBuf) {
+        let Some(tournament) = &self.tournament else {
+            return;
+        };
+        // Not every system adds the extension. The name can have other dots, as in "Open v1.2"
+        if file.extension().is_none_or(|extension| extension != "xlsx") {
+            file.as_mut_os_string().push(".xlsx");
+        }
+        let text = match export::write_excel(tournament, &file) {
+            Ok(()) => format!("Se ha guardado {}.", file.display()),
+            Err(error) => format!("No se ha podido guardar {} ({error}).", file.display()),
+        };
+        self.show(text);
+    }
+
     /// Iced does not move the focus with the Tab key by itself.
     pub fn subscription(&self) -> Subscription<Message> {
         keyboard::listen().filter_map(|event| {
@@ -824,6 +851,20 @@ fn select_neighbor<T: Copy + PartialEq>(
     };
     *selected = Some(items[position]);
     Some(position)
+}
+
+/// Opens the dialog of the system to choose where to save.
+fn choose_excel_file(tournament_name: &str) -> Task<Message> {
+    // These characters are not valid in the name of a file on Windows
+    let name = tournament_name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
+    let dialog = rfd::AsyncFileDialog::new()
+        .set_title("Exportar a Excel")
+        .add_filter("Libro de Excel", &["xlsx"])
+        .set_file_name(format!("{name}.xlsx"))
+        .save_file();
+    Task::perform(dialog, |file| {
+        Message::ExportFileChosen(file.map(|file| file.path().to_path_buf()))
+    })
 }
 
 /// Drawing of lots. The standard library starts each hasher with random keys.
