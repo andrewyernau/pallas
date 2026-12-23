@@ -12,6 +12,12 @@ The rounds are paired with the FIDE (Dutch) system in force since February 2026 
 
 The interface is in Spanish for now. Round robins, team tournaments, the export to PDF and the report for FIDE are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
 
+## Installing it
+
+Download the file for your system from the [latest version](https://github.com/andrewyernau/pallas/releases/latest), extract it and open `pallas`. There is nothing to install.
+
+The program is not signed yet, so Windows and macOS warn the first time that you open it. On Windows choose "More info" and "Run anyway". On macOS allow it in the privacy and security settings.
+
 ## Building it
 
 You need a recent stable version of [Rust](https://rustup.rs) and a C compiler, because SQLite is compiled with the application.
