@@ -39,7 +39,7 @@ fn writes_one_sheet_for_each_listing() {
     let mut workbook: Xlsx<_> = open_workbook(&file).unwrap();
     assert_eq!(
         workbook.sheet_names(),
-        ["Jugadores", "Ronda 1", "Clasificación"]
+        ["Jugadores", "Ronda 1", "Clasificación", "Variación de Elo"]
     );
 
     let players = workbook.worksheet_range("Jugadores").unwrap();
@@ -63,6 +63,12 @@ fn writes_one_sheet_for_each_listing() {
     assert_eq!(texts(&standings, 1)[0], "Clasificación tras la ronda 1");
     assert_eq!(texts(&standings, 4)[3], "Player0003, Test");
     assert_eq!(standings.get_value((5, 6)), Some(&Data::Float(0.5)));
+
+    // The first two draw, with a difference of 100 points and a probability of 64%
+    let changes = workbook.worksheet_range("Variación de Elo").unwrap();
+    assert_eq!(texts(&changes, 3)[8], "Variación");
+    assert_eq!(changes.get_value((4, 6)), Some(&Data::Float(0.64)));
+    assert_eq!(changes.get_value((4, 8)), Some(&Data::Float(-2.8)));
 }
 
 #[test]

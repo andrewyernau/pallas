@@ -607,3 +607,31 @@ fn completes_a_player_after_the_start() {
     assert_eq!(tournament.participants()[0].birth, birth);
     assert_eq!(file.database().players().unwrap()[0].birth, birth);
 }
+
+#[test]
+fn shows_the_rating_changes() {
+    let file = TemporaryFile::new();
+    let mut screen = Screen::open(file.database());
+    create_tournament(&mut screen, "Social");
+    let rounds = tournament_form::Message::Typed(tournament_form::Input::Rounds, "1".to_string());
+    change_form(&mut screen, rounds);
+    screen.choose("Jugadores", "Añadir jugador...");
+    for (last_name, rating) in [("Ruiz", "1900"), ("Soler", "1800"), ("Vidal", "1700")] {
+        add_player(&mut screen, last_name, "Joan", rating);
+    }
+    add_player(&mut screen, "Pons", "Eva", "");
+    screen.click("Cerrar");
+    screen.choose("Torneo", "Cerrar inscripción");
+    start_with_white(&mut screen);
+    publish(&mut screen);
+    screen.choose("Ronda", "Tablas");
+    screen.choose("Ronda", "Tablas");
+
+    screen.choose("Ver", "Variación de Elo");
+    // Ruiz against Vidal, 200 points of difference and K 20
+    assert!(screen.shows("0,76"));
+    assert!(screen.shows("-5,2"));
+    assert!(screen.shows("5,2"));
+    // Pons drew with Soler and with the two opponents of 1800 that the rules add
+    assert!(screen.shows("Elo inicial"));
+}

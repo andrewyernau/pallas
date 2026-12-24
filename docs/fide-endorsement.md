@@ -50,7 +50,7 @@ The regulations leave the details of both tools to the TEC Manual of the commiss
 | Tie-breaks | The values must be the same as in TieBreakServer, the reference of the Technical Commission | A sample in `cargo test`. The 55 codes were also compared by hand in 800 tournaments, without differences |
 | Tournament file | A tournament that is exported and imported again must have the same rounds, boards and standings, and bbpPairings must accept the file | `tests/trf.rs`, with a sample in `cargo test` and 1,000 tournaments in every pull request. bbpPairings also accepted by hand 5,024 exported tournaments, and TieBreakServer read 200 of them with the same tie-breaks |
 | Life of the tournament and its rounds | TLC visits every state of a small tournament, and the Rust code must accept and reject the same steps | `spec/check.sh`, in every pull request |
-| Rating changes | Only with cases worked out by hand | Unit tests in `src/engine/rating.rs` |
+| Rating changes | The calculations that FIDE published for 533 standard games of 55 players. The first rating of an unrated player, rapid and blitz, and players rated 2650 or more only have cases worked out by hand | `tests/rating_changes.rs` and unit tests in `src/engine/rating.rs` |
 
 The specification covers the order of the operations and the basic rules, such as not meeting the same opponent twice. It does not cover the criteria of the Dutch system, which are checked against bbpPairings, nor the interface or the database.
 

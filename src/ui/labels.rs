@@ -212,6 +212,10 @@ pub fn bye_points(policy: ByePolicy, kind: ByeKind) -> HalfPoints {
     }
 }
 
+/// Below the rating changes
+pub const INITIAL_RATING: &str = "La FIDE publica el Elo inicial a partir de 5 partidas, que \
+    pueden ser de varios torneos, y si llega a 1400.";
+
 pub fn standings_title(tournament: &Tournament) -> String {
     let rounds = tournament.rounds().iter();
     match rounds.filter(|round| round.has_all_results()).count() {
