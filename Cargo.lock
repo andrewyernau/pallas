@@ -2880,6 +2880,8 @@ dependencies = [
  "skrifa 0.42.1",
  "tempfile",
  "tracing",
+ "unicode-normalization",
+ "zip",
 ]
 
 [[package]]

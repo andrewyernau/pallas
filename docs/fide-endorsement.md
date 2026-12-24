@@ -13,7 +13,7 @@ The requirements come from article 7 of [C.02.03](https://handbook.fide.com/chap
 | Pair with at least one FIDE Swiss system | 7.1.1 | Done with the Dutch system of 2026 |
 | Offer all the FIDE acceleration methods | 7.1.1 | Done with the Baku acceleration |
 | Calculate the mandatory tie-breaks | 7.1.1 | Done for individual tournaments, see below |
-| Import the FIDE rating lists | 7.1.1 | Missing |
+| Import the FIDE rating lists | 7.1.1 | Done with the combined list in text |
 | Interface in English | 7.1.3 | Missing, the interface is only in Spanish |
 | Full user manual or online help | 7.1.3 | Missing |
 | Import and export tournaments in TRF26 and the older versions | 7.1.3 and 7.2.1 | Done for individual Swiss tournaments, see below |

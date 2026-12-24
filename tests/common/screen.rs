@@ -1,11 +1,13 @@
 //! Uses the application without a window, by the texts that a person would see.
 
+use std::path::PathBuf;
+
 use iced::keyboard::key;
 use iced::widget::Id;
 use iced::{Settings, Size};
 use iced_test::Simulator;
 use pallas::app::{App, Message};
-use pallas::database::Database;
+use pallas::database::{Database, RatingList};
 use pallas::ui::theme;
 
 pub struct Screen {
@@ -13,8 +15,13 @@ pub struct Screen {
 }
 
 impl Screen {
+    /// Without a FIDE rating list.
     pub fn open(database: Database) -> Self {
-        let app = App::new(database).expect("the database can be read");
+        Self::open_with_list(database, RatingList::new(PathBuf::new()))
+    }
+
+    pub fn open_with_list(database: Database, rating_list: RatingList) -> Self {
+        let app = App::new(database, rating_list).expect("the database can be read");
         Screen { app }
     }
 

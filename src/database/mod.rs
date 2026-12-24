@@ -1,7 +1,9 @@
-//! Everything is stored in one SQLite file.
+//! Everything is stored in one SQLite file, except the rating list of FIDE.
 //!
 //! The players are rows, because they are searched and shared by all the tournaments. Each
 //! tournament is a single JSON document, because it is always loaded and saved as a whole.
+
+mod rating_list;
 
 use std::fmt;
 use std::path::Path;
@@ -9,7 +11,9 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::model::players::{ListedRating, Player, PlayerId, Rating, Title};
-use crate::model::tournaments::{Tournament, TournamentId};
+use crate::model::tournaments::{Tournament, TournamentId, TournamentStatus};
+
+pub use rating_list::{ListedPlayer, RatingList, RatingListError};
 
 /// Number of the current table layout. Increase it and add a step in `prepare` to change it.
 const SCHEMA_VERSION: i64 = 2;
@@ -196,6 +200,26 @@ impl Database {
             "INSERT INTO tournaments VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET document = ?2",
             params![tournament.id().0, serde_json::to_string(tournament)?],
         )?;
+        Ok(())
+    }
+
+    /// Saves the players and corrects their registration in the tournaments that still allow it.
+    pub fn update_players(&self, players: &[Player]) -> Result<(), DatabaseError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        for player in players {
+            self.save_player(player)?;
+        }
+        for mut tournament in self.tournaments()? {
+            if tournament.status() != TournamentStatus::Draft {
+                continue;
+            }
+            for player in players {
+                // It fails for those who are not in the tournament, and there is nothing to do
+                let _ = tournament.update_registration(player);
+            }
+            self.save_tournament(&tournament)?;
+        }
+        transaction.commit()?;
         Ok(())
     }
 

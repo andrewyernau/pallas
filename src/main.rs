@@ -6,19 +6,20 @@ use std::error::Error;
 use directories::ProjectDirs;
 use iced::Size;
 use pallas::app::App;
-use pallas::database::Database;
+use pallas::database::{Database, RatingList};
 use pallas::ui::theme;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let directories = ProjectDirs::from("", "", "Pallas").ok_or("there is no home directory")?;
     let file = directories.data_dir().join("pallas.db");
     // Checked before opening the window, to stop with a clear message if the file is not valid
-    App::new(Database::open(&file)?)
+    let rating_list = RatingList::new(directories.data_dir().join("fide_list.db"));
+    App::new(Database::open(&file)?, rating_list.clone())
         .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
 
     let start = move || {
         let database = Database::open(&file).expect("the file has just been checked");
-        App::new(database).expect("the file has just been checked")
+        App::new(database, rating_list.clone()).expect("the file has just been checked")
     };
     iced::application(start, App::update, App::view)
         .title(App::title)

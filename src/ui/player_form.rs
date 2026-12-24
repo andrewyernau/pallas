@@ -6,6 +6,7 @@ use iced::widget::{button, column, container, row, text};
 
 use super::components::{Choice, choice_list, dialog, field, input, push_button};
 use super::{labels, theme};
+use crate::database::{ListedPlayer, RatingList};
 use crate::model::players::{ListedRating, Player, PlayerId, Rating, Title};
 use crate::model::tournaments::{GameCategory, Tournament};
 
@@ -26,6 +27,9 @@ pub struct PlayerForm {
     category: GameCategory,
     /// Everybody in the database, to offer them without typing their data again
     known_players: Vec<Player>,
+    rating_list: RatingList,
+    /// Players of the FIDE list that match what is typed
+    listed_players: Vec<ListedPlayer>,
 
     last_name: String,
     first_name: String,
@@ -55,6 +59,8 @@ pub enum Message {
     KFactorChosen(u8),
     TitleChosen(Option<Title>),
     AddKnown(PlayerId),
+    /// Copy the data of the FIDE list to the form
+    Fill(Box<ListedPlayer>),
     Submit,
     Cancel,
 }
@@ -74,6 +80,7 @@ impl PlayerForm {
         id: PlayerId,
         category: GameCategory,
         known_players: Vec<Player>,
+        rating_list: RatingList,
         notice: String,
     ) -> Self {
         let blank = Player {
@@ -91,16 +98,23 @@ impl PlayerForm {
         PlayerForm {
             is_new: true,
             notice,
-            ..Self::edit(blank, category, known_players)
+            ..Self::edit(blank, category, known_players, rating_list)
         }
     }
 
-    pub fn edit(player: Player, category: GameCategory, known_players: Vec<Player>) -> Self {
+    pub fn edit(
+        player: Player,
+        category: GameCategory,
+        known_players: Vec<Player>,
+        rating_list: RatingList,
+    ) -> Self {
         let listed = player.listed_rating(category);
         PlayerForm {
             is_new: false,
             category,
             known_players,
+            rating_list,
+            listed_players: Vec::new(),
             last_name: player.last_name.clone(),
             first_name: player.first_name.clone(),
             rating: listed.map_or(String::new(), |listed| listed.rating.0.to_string()),
@@ -125,9 +139,15 @@ impl PlayerForm {
                     Input::Federation => self.federation = value.to_uppercase(),
                     Input::FideId => self.fide_id = value,
                 }
+                match input {
+                    Input::LastName | Input::FirstName => self.search_by_name(),
+                    Input::FideId => self.search_by_fide_id(),
+                    Input::Rating | Input::Federation => {}
+                }
             }
             Message::KFactorChosen(k_factor) => self.k_factor = k_factor,
             Message::TitleChosen(title) => self.title = title,
+            Message::Fill(listed) => self.fill(&listed),
             Message::AddKnown(id) => return Action::AddKnown(id),
             Message::Cancel => return Action::Cancel,
             Message::Submit => match self.read() {
@@ -137,6 +157,49 @@ impl PlayerForm {
             },
         }
         Action::None
+    }
+
+    /// Without a list, or if it cannot be read, the data is typed as always.
+    fn search_by_name(&mut self) {
+        if self.last_name.trim().chars().count() < 2 {
+            self.listed_players.clear();
+            return;
+        }
+        // Some more, because the ones that are already saved are not offered again
+        let limit = 2 * MAXIMUM_SUGGESTIONS;
+        let found = self
+            .rating_list
+            .search(&self.last_name, &self.first_name, limit);
+        self.offer(found.unwrap_or_default());
+    }
+
+    fn search_by_fide_id(&mut self) {
+        let fide_id = self.fide_id.trim().parse().ok();
+        let found = fide_id.and_then(|id| self.rating_list.player(id).ok()?);
+        self.offer(found.into_iter().collect());
+    }
+
+    fn offer(&mut self, mut found: Vec<ListedPlayer>) {
+        found.retain(|listed| {
+            let mut others = self.known_players.iter();
+            !others.any(|known| known.id != self.player.id && known.fide_id == Some(listed.fide_id))
+        });
+        found.truncate(MAXIMUM_SUGGESTIONS);
+        self.listed_players = found;
+    }
+
+    fn fill(&mut self, listed: &ListedPlayer) {
+        listed.update(&mut self.player);
+        let rating = self.player.listed_rating(self.category);
+        self.last_name = listed.last_name.clone();
+        self.first_name = listed.first_name.clone();
+        self.rating = rating.map_or(String::new(), |listed| listed.rating.0.to_string());
+        self.k_factor = rating.map_or(DEFAULT_K_FACTOR, |listed| listed.k_factor);
+        self.title = listed.title;
+        self.federation = listed.federation.clone();
+        self.fide_id = listed.fide_id.to_string();
+        self.listed_players.clear();
+        self.errors.clear();
     }
 
     /// Checks every input and returns all the errors at once.
@@ -232,6 +295,7 @@ impl PlayerForm {
                 Input::FirstName,
                 &self.first_name
             ),
+            self.view_listed_players(),
             self.typed(rating_label, "player-rating", Input::Rating, &self.rating),
             self.view_standard_rating_note(),
             field(
@@ -289,6 +353,38 @@ impl PlayerForm {
         }
         let list = container(list).padding(1).style(theme::list);
         Some(field("Ya guardados", list, None))
+    }
+
+    fn view_listed_players(&self) -> Option<Element<'_, Message>> {
+        if self.listed_players.is_empty() {
+            return None;
+        }
+        let mut list = column![];
+        for listed in &self.listed_players {
+            let name = labels::full_name(&listed.last_name, &listed.first_name);
+            let year = listed.birth_year.map(|year| year.to_string());
+            let rating = match self.category {
+                GameCategory::Standard => listed.standard_rating,
+                GameCategory::Rapid => listed.rapid_rating,
+                GameCategory::Blitz => listed.blitz_rating,
+            };
+            let rating = rating.map(|rating| rating.rating.0.to_string());
+            let cells = row![
+                text(name).width(Fill),
+                text(&listed.federation).width(36),
+                text(year.unwrap_or_default()).width(36),
+                text(rating.unwrap_or_default()).width(36),
+            ]
+            .spacing(6);
+            let entry = button(cells)
+                .width(Fill)
+                .padding([3, 6])
+                .style(theme::menu_item(false))
+                .on_press(Message::Fill(Box::new(listed.clone())));
+            list = list.push(entry);
+        }
+        let list = container(list).padding(1).style(theme::list);
+        Some(field("Lista FIDE", list, None))
     }
 
     /// In rapid and blitz the standard rating is used if the player has no other.

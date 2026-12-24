@@ -6,7 +6,7 @@ mod screen;
 use std::path::Path;
 
 use pallas::app::{ExportFormat, Message};
-use pallas::database::Database;
+use pallas::database::{Database, RatingList};
 use pallas::model::rounds::{GameOutcome, GameResult};
 use pallas::model::tournaments::{GameCategory, TournamentStatus};
 use pallas::ui::menu::{self, Command};
@@ -482,4 +482,46 @@ fn the_arbiter_decides_when_there_is_no_legal_pairing() {
     assert!(screen.shows("Los jugadores de la mesa 1 ya se han enfrentado."));
     screen.click("Aceptar");
     assert!(screen.shows("Ronda 2 de 2. Emparejamiento sin publicar, cambiado a mano."));
+}
+
+#[test]
+fn the_fide_list_fills_the_form_and_updates_the_players() {
+    let file = TemporaryFile::new();
+    let list = RatingList::new(file.0.path().join("list.db"));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rating_list.txt");
+    let players = list.import(&source).unwrap();
+    let mut screen = Screen::open_with_list(file.database(), list);
+    create_tournament(&mut screen, "Social");
+
+    screen.choose("Jugadores", "Añadir jugador...");
+    screen.write(LAST_NAME, "Núñez");
+    screen.write(FIRST_NAME, "L");
+    screen.click("Nunez, Luis");
+    screen.press_enter(LAST_NAME);
+    assert!(screen.shows("Se ha añadido a Nunez, Luis."));
+
+    // This one has an old rating, and no other data
+    add_player(&mut screen, "Núñez Peña", "Ana", "1900");
+    screen.click("Cerrar");
+    let mut ana = file.database().players().unwrap().pop().unwrap();
+    assert_eq!(ana.last_name, "Núñez Peña");
+    ana.fide_id = Some(99_000_001);
+    file.database().save_player(&ana).unwrap();
+    screen.send(vec![Message::RatingListImported(Ok(players))]);
+    screen.click("Aceptar");
+
+    let tournament = &file.database().tournaments().unwrap()[0];
+    let participants = tournament.participants().iter();
+    let data: Vec<_> = participants
+        .map(|p| {
+            (
+                p.last_name.as_str(),
+                p.rating_at_start.unwrap().0,
+                p.k_factor,
+            )
+        })
+        .collect();
+    let expected = [("Nunez", 2433, Some(10)), ("Núñez Peña", 2101, Some(20))];
+    assert_eq!(data, expected);
+    assert!(screen.shows("2101"));
 }
