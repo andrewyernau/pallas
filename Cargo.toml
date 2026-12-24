@@ -34,3 +34,6 @@ tempfile = "3.27.0"
 # The interface is too slow to test without some optimization
 [profile.dev]
 opt-level = 1
+# Backtraces keep their line numbers, and the build folder takes much less disk.
+# For a debugger, build with CARGO_PROFILE_DEV_DEBUG=full.
+debug = "line-tables-only"
