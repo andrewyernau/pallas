@@ -1,6 +1,6 @@
 #!/bin/sh
 # Generates random tournaments with bbpPairings and checks that Pallas pairs every round the
-# same. It downloads the program for Linux the first time.
+# same, and that it reads and writes the files without losing anything. It downloads the program for Linux the first time.
 #
 # Usage: tests/tools/compare_with_bbp_pairings.sh [number of tournaments] [first seed]
 set -eu
@@ -58,4 +58,4 @@ if [ "$generated" -lt $((count * 9 / 10)) ]; then
     exit 1
 fi
 
-PALLAS_TRF_DIR=$tournaments cargo test --locked --release --test dutch_pairings
+PALLAS_TRF_DIR=$tournaments cargo test --locked --release --test dutch_pairings --test trf

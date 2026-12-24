@@ -3,6 +3,8 @@
 #[path = "common/screen.rs"]
 mod screen;
 
+use std::path::Path;
+
 use pallas::app::{ExportFormat, Message};
 use pallas::database::Database;
 use pallas::model::rounds::{GameOutcome, GameResult};
@@ -391,4 +393,35 @@ fn exports_to_excel_and_says_where() {
     )]);
     assert!(!impossible.exists());
     assert!(!screen.shows(&format!("Se ha guardado {}.", impossible.display())));
+}
+
+#[test]
+fn imports_the_tournament_of_a_file_and_exports_it() {
+    let file = TemporaryFile::new();
+    let mut screen = Screen::open(file.database());
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let import = |path| vec![Message::ImportFileChosen(Some(path))];
+
+    screen.send(import(fixtures.join("tournament_v1.json")));
+    screen.click("Aceptar");
+    assert!(file.database().tournaments().unwrap().is_empty());
+
+    screen.send(import(fixtures.join("baku_000.trf")));
+    screen.click("Aceptar");
+    assert_eq!(screen.title(), "Pallas test - Pallas");
+    assert!(screen.shows("Clasificación tras la ronda 6"));
+    let players = file.database().players().unwrap().len();
+    assert_eq!(players, 47);
+
+    let exported = file.0.path().join("copy.trf");
+    screen.send(vec![Message::ExportFileChosen(
+        ExportFormat::Trf,
+        Some(exported.clone()),
+    )]);
+    screen.click("Aceptar");
+
+    // The players are already known the second time
+    screen.send(import(exported));
+    assert_eq!(file.database().tournaments().unwrap().len(), 2);
+    assert_eq!(file.database().players().unwrap().len(), players);
 }
