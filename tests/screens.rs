@@ -684,4 +684,13 @@ fn draws_the_numbers_of_a_round_robin() {
     let saved = &file.database().tournaments().unwrap()[0];
     let numbers = saved.participants().iter().map(|p| p.pairing_number);
     assert!(numbers.eq(1..=4));
+
+    publish(&mut screen);
+    screen.choose("Ronda", "Tablas");
+    screen.choose("Ronda", "Tablas");
+    screen.choose("Ronda", "Cerrar ronda");
+    screen.choose("Ver", "Cuadro de la liga");
+    assert!(screen.shows("Cuadro de resultados"));
+    assert!(screen.shows("X"));
+    assert!(screen.shows("½"));
 }

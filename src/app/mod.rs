@@ -59,6 +59,7 @@ enum View {
     /// Calculated when they are shown, because it is a lot of work to do it for each frame
     Standings(Vec<Standing>),
     RatingChanges(Listing),
+    Crosstable(Listing),
 }
 
 enum Form {
@@ -419,6 +420,7 @@ impl App {
 
             Command::ShowPlayers | Command::ShowStandings | Command::ShowRatingChanges => true,
             Command::ShowRound => last_round.is_some(),
+            Command::ShowCrosstable => self.is_round_robin(),
             Command::ShowPreviousRound => self.shown_round().is_some_and(|round| round.number > 1),
             Command::ShowNextRound => self
                 .shown_round()
@@ -572,6 +574,12 @@ impl App {
                 }
                 return Ok(scroll_to_row(0));
             }
+            Command::ShowCrosstable => {
+                if let Some(tournament) = &self.tournament {
+                    self.view = View::Crosstable(export::crosstable(tournament));
+                }
+                return Ok(scroll_to_row(0));
+            }
             Command::ShowPreviousRound => return Ok(self.show_other_round(-1)),
             Command::ShowNextRound => return Ok(self.show_other_round(1)),
         }
@@ -668,7 +676,7 @@ impl App {
                 let boards = pairings.iter().map(|pairing| pairing.board).collect();
                 select_neighbor(&mut self.selected_board, boards, step)
             }
-            (Some(_), View::Standings(_) | View::RatingChanges(_)) => None,
+            (Some(_), View::Standings(_) | View::RatingChanges(_) | View::Crosstable(_)) => None,
         };
         row.map_or(Task::none(), scroll_to_row)
     }
@@ -960,6 +968,7 @@ impl App {
         let listing = match (&self.view, self.shown_round()) {
             (View::Standings(_), _) => export::standings(tournament),
             (View::RatingChanges(_), _) => export::rating_changes(tournament),
+            (View::Crosstable(_), _) => export::crosstable(tournament),
             (View::Round(_), Some(round)) => export::round(tournament, round),
             _ => export::players(tournament),
         };
@@ -1119,6 +1128,7 @@ impl App {
                 Key::Named(Named::F3) => run(Command::ShowRound),
                 Key::Named(Named::F4) if !modifiers.alt() => run(Command::ShowStandings),
                 Key::Named(Named::F5) => run(Command::ShowRatingChanges),
+                Key::Named(Named::F6) => run(Command::ShowCrosstable),
                 Key::Character("1") => played(GameOutcome::WhiteWin),
                 Key::Character("5") => played(GameOutcome::Draw),
                 Key::Character("0") => played(GameOutcome::BlackWin),
@@ -1166,6 +1176,7 @@ impl App {
         match (&self.view, self.shown_round()) {
             (View::Standings(rows), _) => standings_table::view(tournament, rows),
             (View::RatingChanges(listing), _) => listing::view(listing, labels::INITIAL_RATING),
+            (View::Crosstable(listing), _) => listing::view(listing, labels::CROSSTABLE),
             (View::Round(_), Some(round)) => {
                 round::view(tournament, round, self.selected_board).map(Message::Round)
             }

@@ -61,6 +61,8 @@ pub enum Command {
     ShowRound,
     ShowStandings,
     ShowRatingChanges,
+    /// Only in a round robin
+    ShowCrosstable,
     ShowPreviousRound,
     ShowNextRound,
 }
@@ -153,6 +155,7 @@ impl Menu {
                     Command::ShowRound,
                     Command::ShowStandings,
                     Command::ShowRatingChanges,
+                    Command::ShowCrosstable,
                 ],
                 &[Command::ShowPreviousRound, Command::ShowNextRound],
             ],
@@ -204,6 +207,7 @@ impl Command {
             Command::ShowRound => "Última ronda",
             Command::ShowStandings => "Clasificación",
             Command::ShowRatingChanges => "Variación de Elo",
+            Command::ShowCrosstable => "Cuadro de la liga",
             Command::ShowPreviousRound => "Ronda anterior",
             Command::ShowNextRound => "Ronda posterior",
         }
@@ -221,6 +225,7 @@ impl Command {
             Command::ShowRound => "F3",
             Command::ShowStandings => "F4",
             Command::ShowRatingChanges => "F5",
+            Command::ShowCrosstable => "F6",
             Command::ShowPreviousRound => "Re Pág",
             Command::ShowNextRound => "Av Pág",
             _ => "",

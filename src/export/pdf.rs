@@ -31,6 +31,8 @@ const ROW_HEIGHT: f32 = 16.0;
 /// From the bottom of a row to the base of its text
 const TEXT_BASE: f32 = 4.5;
 const CELL_PADDING: f32 = 4.0;
+/// The width that a name keeps at least
+const CUT_NAME: f32 = 120.0;
 /// From the top margin to the first row, with the titles and the header of the table
 const TOP_HEIGHT: f32 = 64.0;
 /// For the number of the page
@@ -62,7 +64,7 @@ pub fn write_pdf(tournament_name: &str, listing: &Listing, file: &Path) -> Resul
     let page_height = if table.page_width == SHORT_SIDE {
         LONG_SIDE
     } else {
-        SHORT_SIDE
+        table.page_width * SHORT_SIDE / LONG_SIDE
     };
     let rows_height = page_height - 2.0 * MARGIN - TOP_HEIGHT - BOTTOM_HEIGHT;
     let rows_per_page = (rows_height / ROW_HEIGHT) as usize;
@@ -211,14 +213,23 @@ impl Table {
         }
 
         // Landscape only when it does not fit in portrait. The names take the space that is left
-        // or, if there is not enough, they are cut.
+        // or, if there is not enough, they are cut. A crosstable with many players needs a page
+        // larger than A4, with the same shape so that it is reduced when it is printed.
         let needed: f32 = widths.iter().sum();
+        let names = is_name.iter().filter(|&&is_name| is_name).count();
+        let mut narrowest = 2.0 * MARGIN;
+        for (width, is_name) in widths.iter().zip(&is_name) {
+            narrowest += if *is_name {
+                width.min(CUT_NAME)
+            } else {
+                *width
+            };
+        }
         let page_width = if needed <= SHORT_SIDE - 2.0 * MARGIN {
             SHORT_SIDE
         } else {
-            LONG_SIDE
+            LONG_SIDE.max(narrowest)
         };
-        let names = is_name.iter().filter(|&&is_name| is_name).count();
         let change = (page_width - 2.0 * MARGIN - needed) / names as f32;
         for (width, is_name) in widths.iter_mut().zip(&is_name) {
             if *is_name {
@@ -267,6 +278,7 @@ fn draw_line(surface: &mut Surface, page_width: f32, y: f32, thickness: f32) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::listings::Cell;
     use super::*;
 
     #[test]
@@ -301,5 +313,11 @@ mod tests {
         assert_eq!(table.page_width, LONG_SIDE);
         let width: f32 = table.widths.iter().sum();
         assert!((width - (LONG_SIDE - 2.0 * MARGIN)).abs() < 0.1);
+
+        listing.columns.extend((1..=60).map(|n| n.to_string()));
+        listing.rows = vec![vec![Cell::Text("Long name ".repeat(9))]];
+        let table = Table::new(&listing, &fonts);
+        assert!(table.page_width > LONG_SIDE);
+        assert!((table.widths[0] - CUT_NAME).abs() < 0.1);
     }
 }
