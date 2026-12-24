@@ -4,8 +4,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-version=v1.8.0
-checksum=b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7
+# The files of v1.8.0 are built again with every change of TLC, so their checksum does not last
+version=v1.7.4
+checksum=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 output=$PWD/target/spec
 tlc=$output/tla2tools-$version.jar
 
