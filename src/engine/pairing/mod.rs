@@ -7,14 +7,15 @@ mod dutch;
 mod matching;
 mod weight;
 
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use std::fmt;
 
+use crate::engine::history::points_after;
 use crate::model::participants::ParticipantId;
 use crate::model::rounds::{BoardNumber, Color, Pairing};
-use crate::model::tournaments::{PairingSystem, Tournament};
+use crate::model::tournaments::{HalfPoints, PairingSystem, Tournament};
 
-pub(crate) use acceleration::last_accelerated_participant;
+pub(crate) use acceleration::{last_accelerated_participant, virtual_points};
 use card::PlayerCard;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,4 +96,32 @@ pub fn pair_round(
         pairings,
         bye: result.bye.map(|index| cards[index].id),
     })
+}
+
+/// Key to sort the boards of the next round as `pair_round` does, for the pairings made by
+/// another program.
+pub(crate) fn board_order(
+    tournament: &Tournament,
+    white: ParticipantId,
+    black: ParticipantId,
+) -> impl Ord {
+    let completed_rounds = tournament.rounds().len();
+    let score_and_number = |id: ParticipantId| -> (HalfPoints, u16) {
+        let number = tournament.participant(id).map_or(0, |p| p.pairing_number);
+        let points = points_after(tournament, id, completed_rounds);
+        let score = points + virtual_points(tournament, number, completed_rounds + 1);
+        (score, number)
+    };
+    let (white_score, white_number) = score_and_number(white);
+    let (black_score, black_number) = score_and_number(black);
+    let higher_number = match white_score.cmp(&black_score) {
+        Ordering::Greater => white_number,
+        Ordering::Less => black_number,
+        Ordering::Equal => white_number.min(black_number),
+    };
+    (
+        Reverse(white_score.max(black_score)),
+        Reverse(white_score + black_score),
+        higher_number,
+    )
 }

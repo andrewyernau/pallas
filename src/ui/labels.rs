@@ -9,6 +9,7 @@ use crate::model::tournaments::{
     ByePolicy, GameCategory, HalfPoints, Tournament, TournamentError, TournamentStatus,
     ValidationProblem,
 };
+use crate::trf::TrfError;
 
 pub fn date(date: Date) -> String {
     format!("{:02}/{:02}/{}", date.day(), date.month(), date.year())
@@ -258,6 +259,43 @@ pub fn tournament_error(error: &TournamentError) -> String {
         }
         other => format!("No se ha podido completar la operación ({other})."),
     }
+}
+
+/// Why a file of another program has not been imported.
+pub fn trf_error(error: &TrfError) -> String {
+    let reason = match error {
+        TrfError::NoPlayers => "no tiene jugadores".to_string(),
+        TrfError::InvalidLine(line) => format!("la línea {line} no sigue el formato TRF"),
+        TrfError::UnsupportedRecord(line) => {
+            format!("la línea {line} tiene datos que Pallas todavía no admite")
+        }
+        TrfError::UnsupportedResult(line) => {
+            format!("la línea {line} tiene un resultado que Pallas todavía no admite")
+        }
+        TrfError::UnsupportedSystem(code) => {
+            format!("Pallas no tiene el sistema de emparejamiento {code}")
+        }
+        TrfError::UnsupportedTieBreak(code) => format!("Pallas no tiene el desempate {code}"),
+        TrfError::UnsupportedAcceleration => {
+            "los puntos virtuales no son los del sistema Baku".to_string()
+        }
+        TrfError::RepeatedPlayer(player) => {
+            format!("el número o el ID FIDE del jugador {player} está repetido")
+        }
+        TrfError::Contradiction { player, round } => {
+            format!("los datos de la ronda {round} del jugador {player} se contradicen")
+        }
+        TrfError::UnfinishedRound(round) => {
+            format!("faltan resultados en la ronda {round}, que no es la última")
+        }
+        TrfError::Invalid(found) => {
+            return format!(
+                "No se ha podido importar el torneo. {}",
+                problems(found).join(" ")
+            );
+        }
+    };
+    format!("No se ha podido importar el torneo porque {reason}.")
 }
 
 #[cfg(test)]

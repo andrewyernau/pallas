@@ -199,6 +199,22 @@ impl Database {
         Ok(())
     }
 
+    /// Saves a tournament made with another program and the players that came with it, all or
+    /// nothing.
+    pub fn save_import(
+        &self,
+        tournament: &Tournament,
+        players: &[Player],
+    ) -> Result<(), DatabaseError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        for player in players {
+            self.save_player(player)?;
+        }
+        self.save_tournament(tournament)?;
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub fn tournament(&self, id: TournamentId) -> Result<Option<Tournament>, DatabaseError> {
         let document: Option<String> = self
             .connection

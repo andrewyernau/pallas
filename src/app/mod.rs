@@ -2,7 +2,7 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{column, container, operation, row, stack, text};
@@ -18,6 +18,7 @@ use crate::model::rounds::{
     BoardNumber, ByeKind, Color, GameOutcome, GameResult, Round, RoundNumber, RoundStatus,
 };
 use crate::model::tournaments::{Tournament, TournamentError, TournamentId, TournamentStatus};
+use crate::trf::{self, ImportedTournament, TrfFile};
 use crate::ui::components::{dialog, push_button, scroll_to_row};
 use crate::ui::menu::{self, Command, Menu};
 use crate::ui::player_form::{self, LAST_NAME_INPUT, PlayerForm};
@@ -80,6 +81,8 @@ pub enum ExportFormat {
     Excel,
     /// Only what is on the screen, to print it
     Pdf,
+    /// The file of FIDE, for the federation or for other programs
+    Trf,
 }
 
 impl ExportFormat {
@@ -87,6 +90,7 @@ impl ExportFormat {
         match self {
             ExportFormat::Excel => "xlsx",
             ExportFormat::Pdf => "pdf",
+            ExportFormat::Trf => "trf",
         }
     }
 }
@@ -102,6 +106,7 @@ pub enum Message {
     PlayerForm(player_form::Message),
     /// None when the dialog to choose the file was cancelled
     ExportFileChosen(ExportFormat, Option<PathBuf>),
+    ImportFileChosen(Option<PathBuf>),
     NoticeAccepted,
     NoticeCancelled,
     FocusNext,
@@ -214,7 +219,8 @@ impl App {
             }
 
             Message::ExportFileChosen(format, Some(file)) => self.export(format, file),
-            Message::ExportFileChosen(_, None) => {}
+            Message::ImportFileChosen(Some(file)) => return self.import(&file),
+            Message::ExportFileChosen(_, None) | Message::ImportFileChosen(None) => {}
 
             Message::NoticeAccepted => {
                 let question = self.notice.take().and_then(|notice| notice.question);
@@ -278,7 +284,7 @@ impl App {
         if self.form.is_some() || self.notice.is_some() {
             return false;
         }
-        if let Command::NewTournament | Command::Quit = command {
+        if let Command::NewTournament | Command::ImportTrf | Command::Quit = command {
             return true;
         }
         let Some(tournament) = &self.tournament else {
@@ -292,10 +298,10 @@ impl App {
         let is_in_progress = status == TournamentStatus::InProgress;
         let last_round = tournament.rounds().last().map(|round| round.status);
         match command {
-            Command::NewTournament | Command::Quit => true,
+            Command::NewTournament | Command::ImportTrf | Command::Quit => true,
             Command::OpenTournament => false,
             Command::CloseTournament | Command::DeleteTournament => true,
-            Command::ExportToExcel | Command::ExportToPdf => true,
+            Command::ExportToExcel | Command::ExportToPdf | Command::ExportToTrf => true,
 
             Command::EditTournament | Command::CloseRegistration => is_draft,
             Command::ReopenRegistration | Command::StartTournament => is_ready,
@@ -377,6 +383,12 @@ impl App {
                     return Ok(choose_file(ExportFormat::Pdf, &name));
                 }
             }
+            Command::ExportToTrf => {
+                if let Some(tournament) = &self.tournament {
+                    return Ok(choose_file(ExportFormat::Trf, tournament.name()));
+                }
+            }
+            Command::ImportTrf => return Ok(choose_file_to_import()),
             Command::Quit => return Ok(iced::exit()),
 
             Command::EditTournament => {
@@ -780,11 +792,56 @@ impl App {
             }
             ExportFormat::Pdf => export::write_pdf(tournament.name(), &listing, &file)
                 .map_err(|error| error.to_string()),
+            ExportFormat::Trf => {
+                std::fs::write(&file, trf::write(tournament)).map_err(|error| error.to_string())
+            }
         };
         self.show(match result {
             Ok(()) => format!("Se ha guardado {}.", file.display()),
             Err(error) => format!("No se ha podido guardar {} ({error}).", file.display()),
         });
+    }
+
+    /// Adds the tournament of the file, with its players, and opens it.
+    fn import(&mut self, file: &Path) -> Result<Task<Message>, DatabaseError> {
+        let content = match std::fs::read(file) {
+            Ok(content) => content,
+            Err(error) => {
+                self.show(format!(
+                    "No se ha podido leer {} ({error}).",
+                    file.display()
+                ));
+                return Ok(Task::none());
+            }
+        };
+        let name = file.file_stem().unwrap_or_default().to_string_lossy();
+        let id = self.database.next_tournament_id()?;
+        let players = self.database.players()?;
+        let next_player = self.database.next_player_id()?;
+        let imported = TrfFile::parse(&content, &name, today())
+            .and_then(|file| file.into_tournament(id, &players, next_player));
+        let ImportedTournament {
+            tournament,
+            new_players,
+        } = match imported {
+            Ok(imported) => imported,
+            Err(error) => {
+                self.show(labels::trf_error(&error));
+                return Ok(Task::none());
+            }
+        };
+
+        self.database.save_import(&tournament, &new_players)?;
+        self.tournament = Some(tournament);
+        self.selected_player = None;
+        if !new_players.is_empty() {
+            let players = labels::count(new_players.len(), "jugador nuevo", "jugadores nuevos");
+            self.show(format!(
+                "Se ha importado el torneo con {players}. El archivo no dice el coeficiente K, así \
+                 que en su ficha se ha puesto 20."
+            ));
+        }
+        Ok(self.show_most_useful())
     }
 
     /// Iced does not move the focus with the Tab key by itself.
@@ -900,6 +957,7 @@ fn choose_file(format: ExportFormat, name: &str) -> Task<Message> {
     let (title, kind) = match format {
         ExportFormat::Excel => ("Exportar a Excel", "Libro de Excel"),
         ExportFormat::Pdf => ("Exportar a PDF", "Documento PDF"),
+        ExportFormat::Trf => ("Exportar a TRF", "Torneo en formato FIDE"),
     };
     let extension = format.extension();
     // These characters are not valid in the name of a file on Windows
@@ -911,6 +969,17 @@ fn choose_file(format: ExportFormat, name: &str) -> Task<Message> {
         .save_file();
     Task::perform(dialog, move |file| {
         Message::ExportFileChosen(format, file.map(|file| file.path().to_path_buf()))
+    })
+}
+
+fn choose_file_to_import() -> Task<Message> {
+    let dialog = rfd::AsyncFileDialog::new()
+        .set_title("Importar un torneo TRF")
+        .add_filter("Torneo en formato FIDE", &["trf", "trfx", "txt"])
+        .add_filter("Todos los archivos", &["*"])
+        .pick_file();
+    Task::perform(dialog, |file| {
+        Message::ImportFileChosen(file.map(|file| file.path().to_path_buf()))
     })
 }
 

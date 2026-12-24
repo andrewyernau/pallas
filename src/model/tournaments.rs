@@ -7,7 +7,8 @@ use crate::engine::pairing::{self, PairingError};
 use crate::model::participants::{Participant, ParticipantId, ParticipantStatus};
 use crate::model::players::Player;
 use crate::model::rounds::{
-    BoardNumber, ByeAssignment, ByeKind, Color, GameResult, Round, RoundNumber, RoundStatus,
+    BoardNumber, ByeAssignment, ByeKind, Color, GameResult, Pairing, Round, RoundNumber,
+    RoundStatus,
 };
 use crate::model::tie_breaks::TieBreak;
 
@@ -634,6 +635,51 @@ impl Tournament {
             self.status = TournamentStatus::Finished;
         }
         Ok(())
+    }
+}
+
+/// A tournament played with another program. The importer has checked that the data agrees.
+impl Tournament {
+    /// They keep the pairing numbers that they had.
+    pub(crate) fn import_participants(&mut self, participants: Vec<Participant>) {
+        self.participants = participants;
+        self.participants.sort_by_key(|p| p.pairing_number);
+    }
+
+    /// Without a last accelerated participant, it is the one that the rules say.
+    pub(crate) fn import_start(
+        &mut self,
+        initial_color: Color,
+        last_accelerated: Option<ParticipantId>,
+    ) {
+        self.status = TournamentStatus::InProgress;
+        self.initial_color = initial_color;
+        if self.config.acceleration == Some(AccelerationSystem::Baku) {
+            self.last_accelerated =
+                last_accelerated.or_else(|| pairing::last_accelerated_participant(self));
+        }
+    }
+
+    /// The round is completed when it has all the results.
+    pub(crate) fn import_round(&mut self, pairings: Vec<Pairing>, byes: Vec<ByeAssignment>) {
+        let results = pairings.iter().filter(|p| p.result.is_some()).count();
+        let status = if results == pairings.len() {
+            RoundStatus::Completed
+        } else if results > 0 {
+            RoundStatus::InProgress
+        } else {
+            RoundStatus::Published
+        };
+        self.rounds.push(Round {
+            number: self.rounds.len() as RoundNumber + 1,
+            status,
+            pairings,
+            byes,
+        });
+        let is_last = self.rounds.len() == usize::from(self.config.number_of_rounds);
+        if is_last && status == RoundStatus::Completed {
+            self.status = TournamentStatus::Finished;
+        }
     }
 }
 
