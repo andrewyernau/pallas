@@ -2,7 +2,7 @@
 
 Pallas is a desktop application to run chess tournaments with the FIDE rules. It is meant for arbiters who want something simple, with ordinary menus and one window, that works without an internet connection.
 
-With the current version you can create a Swiss tournament or a round robin, register the players, pair each round, write down the results and follow the standings. Before you publish a round of a Swiss tournament you can swap players or turn around the colors of a board, and Pallas warns you if that breaks a rule. The listings can be exported to Excel and to PDF, and the whole tournament can be exported to TRF26, the file of FIDE, or imported from it to go on with a tournament of another program. Every tournament is saved on your computer as you work.
+With the current version you can create a Swiss tournament or a round robin, register the players, pair each round, write down the results and follow the standings. Before you publish a round of a Swiss tournament you can swap players or turn around the colors of a board, and Pallas warns you if that breaks a rule. The listings can be exported to Excel and to PDF, and the whole tournament can be exported to TRF26, the file of FIDE, or imported from it to go on with a tournament of another program. Every tournament is saved on your computer as you work. The [user manual](docs/manual.md) explains it step by step, and it is also in the Help menu, in English and in [Spanish](docs/manual.es.md).
 
 Pallas is young and FIDE has not endorsed it. Until it does, check with your federation before using it in a rated tournament. The document about the [FIDE endorsement](docs/fide-endorsement.md) explains what is done and what is missing.
 

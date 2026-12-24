@@ -30,7 +30,8 @@ use crate::ui::report_form::{self, CITY_INPUT, ReportForm};
 use crate::ui::swap_form::{self, SwapForm};
 use crate::ui::tournament_form::{self, NAME_INPUT, TournamentDetails, TournamentForm};
 use crate::ui::{
-    labels, listing, participants, round, standings as standings_table, start_form, tournament_list,
+    labels, listing, manual, participants, round, standings as standings_table, start_form,
+    tournament_list,
 };
 
 pub struct App {
@@ -69,6 +70,8 @@ enum Form {
     Player(PlayerForm),
     Swap(SwapForm),
     Report(ReportForm),
+    /// The position of the chapter that is shown
+    Manual(usize),
 }
 
 /// Text that the user has to accept before going on.
@@ -120,6 +123,7 @@ pub enum Message {
     PlayerForm(player_form::Message),
     SwapForm(swap_form::Message),
     ReportForm(report_form::Message),
+    Manual(manual::Message),
     /// None when the dialog to choose the file was cancelled
     ExportFileChosen(ExportFormat, Option<PathBuf>),
     ImportFileChosen(Option<PathBuf>),
@@ -276,6 +280,12 @@ impl App {
                 }
             }
 
+            Message::Manual(manual::Message::ChapterChosen(chapter)) => {
+                self.form = Some(Form::Manual(chapter));
+                return Ok(manual::scroll_to_top());
+            }
+            Message::Manual(manual::Message::Close) => self.form = None,
+
             Message::ExportFileChosen(format, Some(file)) => self.export(format, file),
             Message::ImportFileChosen(Some(file)) => return self.import(&file),
             Message::RatingListChosen(Some(file)) => return Ok(self.import_rating_list(file)),
@@ -352,7 +362,9 @@ impl App {
         if self.form.is_some() || self.notice.is_some() {
             return false;
         }
-        if let Command::NewTournament | Command::ImportTrf | Command::Quit = command {
+        if let Command::NewTournament | Command::ImportTrf | Command::ShowManual | Command::Quit =
+            command
+        {
             return true;
         }
         if command == Command::ImportRatingList {
@@ -377,6 +389,7 @@ impl App {
             | Command::ImportTrf
             | Command::ImportRatingList
             | Command::UseLanguage(_)
+            | Command::ShowManual
             | Command::Quit => true,
             Command::OpenTournament => false,
             Command::CloseTournament | Command::DeleteTournament => true,
@@ -600,6 +613,7 @@ impl App {
                 return Ok(scroll_to_row(0));
             }
             Command::UseLanguage(language) => self.use_language(language)?,
+            Command::ShowManual => self.form = Some(Form::Manual(0)),
             Command::ShowPreviousRound => return Ok(self.show_other_round(-1)),
             Command::ShowNextRound => return Ok(self.show_other_round(1)),
         }
@@ -1200,6 +1214,7 @@ impl App {
                 Key::Named(Named::ArrowDown) => Some(Message::SelectNext),
                 Key::Named(Named::PageUp) => run(Command::ShowPreviousRound),
                 Key::Named(Named::PageDown) => run(Command::ShowNextRound),
+                Key::Named(Named::F1) => run(Command::ShowManual),
                 Key::Named(Named::F2) => run(Command::ShowPlayers),
                 Key::Named(Named::F3) => run(Command::ShowRound),
                 Key::Named(Named::F4) if !modifiers.alt() => run(Command::ShowStandings),
@@ -1239,6 +1254,7 @@ impl App {
             }
             (Some(Form::Report(form)), _) => Some(form.view().map(Message::ReportForm)),
             (Some(Form::Swap(form)), _) => Some(form.view().map(Message::SwapForm)),
+            (Some(Form::Manual(chapter)), _) => Some(manual::view(*chapter).map(Message::Manual)),
             (Some(Form::Start), _) => {
                 let is_round_robin = self.is_round_robin();
                 Some(start_form::view(is_round_robin).map(Message::StartForm))
