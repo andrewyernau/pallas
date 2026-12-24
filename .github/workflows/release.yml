@@ -65,10 +65,10 @@ jobs:
           cp assets/fonts/LICENSE.txt "$package/FONT-LICENSE.txt"
           cargo about generate --locked --fail about.hbs --output-file "$package/THIRD-PARTY-LICENSES.txt"
           if [ "$RUNNER_OS" = Windows ]; then
-            cp target/release/pallas.exe "$package"
+            cp target/release/pallas.exe target/release/pallas-cli.exe "$package"
             7z a "$package.zip" "$package"
           else
-            cp target/release/pallas "$package"
+            cp target/release/pallas target/release/pallas-cli "$package"
             tar -czf "$package.tar.gz" "$package"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

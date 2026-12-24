@@ -40,6 +40,8 @@ pub(super) struct PlayerLine {
     pub rating: Option<Rating>,
     pub federation: Option<String>,
     pub fide_id: Option<u32>,
+    pub points: Option<HalfPoints>,
+    pub rank: Option<usize>,
     pub cells: Vec<Cell>,
 }
 
@@ -262,6 +264,12 @@ fn player(line: &Line) -> Result<PlayerLine, TrfError> {
         rating: rating.map(|rating| Rating(rating as u16)), // four digits always fit
         federation: (!federation.is_empty()).then_some(federation),
         fide_id: line.optional_number(58, 68)?,
+        points: if line.field(81, 84).is_empty() {
+            None
+        } else {
+            Some(line.points(81)?)
+        },
+        rank: line.optional_number(86, 89)?.map(|rank| rank as usize),
         cells,
     })
 }
