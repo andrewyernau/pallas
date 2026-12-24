@@ -4,7 +4,7 @@ use common::{started_tournament, test_config, test_player};
 use pallas::common::date::Date;
 use pallas::database::Database;
 use pallas::model::participants::ParticipantId;
-use pallas::model::players::Title;
+use pallas::model::players::{Birth, ListedRating, Player, Rating, Sex, Title};
 use pallas::model::rounds::{ByeKind, Color, GameOutcome, GameResult, RoundStatus};
 use pallas::model::tie_breaks::{Cut, TieBreak};
 use pallas::model::tournaments::*;
@@ -272,4 +272,52 @@ fn a_late_entry_needs_all_the_data() {
     late.fide_id = Some(5);
     tournament.register(&late).unwrap();
     assert_eq!(tournament.participants().len(), 5);
+}
+
+#[test]
+fn the_personal_data_can_be_corrected_during_the_tournament() {
+    let mut tournament = draft(1);
+    let mut player = test_player(1, Some(2000));
+    tournament.register(&player).unwrap();
+    tournament.register(&test_player(2, None)).unwrap();
+    tournament.mark_ready().unwrap();
+    tournament.start(Color::White).unwrap();
+    let before = tournament.participants()[0].clone();
+    assert_eq!(before.player_id, player.id);
+
+    player.last_name = "Correct".to_string();
+    player.birth = Some(Birth::Year(1990));
+    player.title = Some(Title::Grandmaster);
+    player.standard_rating = Some(ListedRating {
+        rating: Rating(2600),
+        k_factor: 10,
+    });
+    assert!(tournament.update_registration(&player).is_err());
+    tournament.update_personal_data(&player).unwrap();
+    let after = &tournament.participants()[0];
+    assert_eq!(after.last_name, "Correct");
+    assert_eq!(after.birth, player.birth);
+    // These would change the pairing numbers
+    assert_eq!(after.title, before.title);
+    assert_eq!(after.rating_at_start, before.rating_at_start);
+    assert_eq!(after.k_factor, before.k_factor);
+    assert_eq!(after.pairing_number, 1);
+}
+
+#[test]
+fn the_database_keeps_the_personal_data() {
+    let database = Database::open_in_memory().unwrap();
+    let mut players = [test_player(1, Some(2000)), test_player(2, None)];
+    players[0].sex = Some(Sex::Female);
+    players[0].birth = Date::new(1990, 5, 18).map(Birth::Date);
+    players[1].birth = Some(Birth::Year(2012));
+    for player in &players {
+        database.save_player(player).unwrap();
+    }
+    let saved = database.players().unwrap();
+    let data = |player: &Player| (player.sex, player.birth);
+    assert_eq!(
+        saved.iter().map(data).collect::<Vec<_>>(),
+        players.iter().map(data).collect::<Vec<_>>()
+    );
 }

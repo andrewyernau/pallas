@@ -13,7 +13,7 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 use zip::ZipArchive;
 
-use crate::model::players::{ListedRating, Player, Rating, Title};
+use crate::model::players::{Birth, ListedRating, Player, Rating, Sex, Title};
 
 const SCHEMA: &str = "
     PRAGMA journal_mode = OFF;
@@ -22,6 +22,7 @@ const SCHEMA: &str = "
         fide_id INTEGER PRIMARY KEY,
         name TEXT NOT NULL COLLATE NOCASE,
         federation TEXT NOT NULL,
+        sex TEXT NOT NULL,
         title TEXT NOT NULL,
         birth_year INTEGER NOT NULL,
         standard_rating INTEGER NOT NULL, standard_k INTEGER NOT NULL,
@@ -38,6 +39,7 @@ pub struct ListedPlayer {
     pub last_name: String,
     pub first_name: String,
     pub federation: String,
+    pub sex: Option<Sex>,
     pub title: Option<Title>,
     pub birth_year: Option<u16>,
     pub standard_rating: Option<ListedRating>,
@@ -52,6 +54,9 @@ impl ListedPlayer {
         player.fide_id = Some(self.fide_id);
         player.federation = Some(self.federation.clone());
         player.title = self.title;
+        player.sex = self.sex.or(player.sex);
+        // The whole date is better than the year
+        player.birth = player.birth.or(self.birth_year.map(Birth::Year));
         player.standard_rating = self.standard_rating.or(player.standard_rating);
         player.rapid_rating = self.rapid_rating.or(player.rapid_rating);
         player.blitz_rating = self.blitz_rating.or(player.blitz_rating);
@@ -189,7 +194,7 @@ fn write_list(file: &Path, mut text: impl BufRead) -> Result<usize, RatingListEr
 
     let connection = Connection::open(file)?;
     connection.execute_batch(SCHEMA)?;
-    let mut insert = connection.prepare("INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?)")?;
+    let mut insert = connection.prepare("INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")?;
     let mut players = 0;
     loop {
         line.clear();
@@ -209,6 +214,7 @@ fn write_list(file: &Path, mut text: impl BufRead) -> Result<usize, RatingListEr
             player.fide_id,
             player.name,
             player.federation,
+            player.sex,
             player.title,
             player.birth_year,
             standard.0,
@@ -242,6 +248,7 @@ struct ListLine<'a> {
     fide_id: u32,
     name: &'a str,
     federation: &'a str,
+    sex: &'a str,
     title: &'a str,
     birth_year: u16,
     ratings: [(u16, u8); 3],
@@ -277,6 +284,7 @@ impl Columns {
             fide_id: text(0, self.name)?.parse().ok()?,
             name: text(self.name, self.federation)?,
             federation: text(self.federation, self.sex)?,
+            sex: text(self.sex, self.title)?,
             title: text(self.title, self.woman_title)?,
             birth_year: numbers.get(9)?.parse().ok()?,
             ratings: [rating(0)?, rating(3)?, rating(6)?],
@@ -295,12 +303,18 @@ fn read_player(row: &Row) -> rusqlite::Result<ListedPlayer> {
     let name: String = row.get("name")?;
     let (last_name, first_name) = name.split_once(',').unwrap_or((&name, ""));
     let title: String = row.get("title")?;
+    let sex: String = row.get("sex")?;
     let birth_year: u16 = row.get("birth_year")?;
     Ok(ListedPlayer {
         fide_id: row.get("fide_id")?,
         last_name: last_name.trim().to_string(),
         first_name: first_name.trim().to_string(),
         federation: row.get("federation")?,
+        sex: match sex.as_str() {
+            "M" => Some(Sex::Male),
+            "F" => Some(Sex::Female),
+            _ => None,
+        },
         title: Title::from_abbreviation(&title),
         birth_year: (birth_year > 0).then_some(birth_year),
         standard_rating: rating("standard_rating", "standard_k")?,

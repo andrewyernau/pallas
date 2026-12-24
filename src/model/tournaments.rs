@@ -23,6 +23,8 @@ pub struct Tournament {
     location: Location,
     start_date: Date,
     end_date: Date,
+    #[serde(default)]
+    report: ReportData,
     status: TournamentStatus,
     config: TournamentConfig, // editable in Draft, frozen from Ready on
 
@@ -57,6 +59,16 @@ pub struct Location {
     pub street_number: String, // "12B", "s/n"...
     pub street_name: String,
     pub place: String,
+}
+
+/// What the federation needs to send the tournament to FIDE, besides the results.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportData {
+    pub federation: String, // FIDE 3-letter code of the one that registers the tournament
+    pub chief_arbiter: String,
+    pub deputy_arbiters: Vec<String>,
+    /// One for each round, or empty when they are not known
+    pub round_dates: Vec<Date>,
 }
 
 /// FSM:
@@ -240,6 +252,7 @@ impl Tournament {
             location,
             start_date,
             end_date,
+            report: ReportData::default(),
             status: TournamentStatus::Draft,
             config,
             initial_color: Color::White,
@@ -262,6 +275,16 @@ impl Tournament {
         self.location = location;
         self.start_date = start_date;
         self.end_date = end_date;
+        Ok(())
+    }
+
+    /// It is usually completed when the tournament is over, so only the archive closes it.
+    pub fn set_report(&mut self, city: String, report: ReportData) -> Result<(), TournamentError> {
+        if self.status == TournamentStatus::Archived {
+            return Err(TournamentError::WrongStatus(self.status));
+        }
+        self.location.city = city;
+        self.report = report;
         Ok(())
     }
 
@@ -323,6 +346,32 @@ impl Tournament {
             .ok_or(TournamentError::UnknownParticipant)?;
         *participant = Participant::from_player(participant.id, player, category);
         self.assign_pairing_numbers();
+        Ok(())
+    }
+
+    /// Corrects the data of a participant that does not change the pairings, which is possible
+    /// until the tournament is archived. The rating and the title stay as they were.
+    pub fn update_personal_data(&mut self, player: &Player) -> Result<(), TournamentError> {
+        if self.status == TournamentStatus::Archived {
+            return Err(TournamentError::WrongStatus(self.status));
+        }
+        let category = self.config.time_control.category;
+        let participant = self
+            .participants
+            .iter_mut()
+            .find(|participant| participant.player_id == player.id)
+            .ok_or(TournamentError::UnknownParticipant)?;
+        let corrected = Participant::from_player(participant.id, player, category);
+        participant.last_name = corrected.last_name;
+        participant.first_name = corrected.first_name;
+        participant.fide_id = corrected.fide_id;
+        participant.federation = corrected.federation;
+        participant.sex = corrected.sex;
+        participant.birth = corrected.birth;
+        // K goes with a rating, so the one of another month is not valid
+        if participant.rating_at_start == corrected.rating_at_start {
+            participant.k_factor = corrected.k_factor;
+        }
         Ok(())
     }
 
@@ -757,6 +806,10 @@ impl Tournament {
 
     pub fn end_date(&self) -> Date {
         self.end_date
+    }
+
+    pub fn report(&self) -> &ReportData {
+        &self.report
     }
 
     pub fn status(&self) -> TournamentStatus {

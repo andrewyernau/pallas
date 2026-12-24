@@ -62,32 +62,39 @@ fn compare(model: &Model) {
     let mut steps = 0;
     while let Some(tournament) = pending.pop_front() {
         let state = state_of(&tournament, model);
-        let expected = graph.steps_from(&state);
         let mut accepted = HashSet::new();
         for (action, next) in accepted_actions(&tournament, model) {
             let next_state = state_of(&next, model);
             if next_state == state {
                 continue; // nothing happened, such as withdrawing somebody who already left
             }
-            let is_expected = expected
-                .iter()
-                .any(|(name, target)| *name == action && *target == next_state);
-            assert!(
-                is_expected,
-                "the specification does not allow {action}\nfrom {state}\nto {next_state}"
-            );
-            accepted.insert(action);
-            steps += 1;
+            accepted.insert((action, next_state.clone()));
             if visited.insert(next_state) {
                 pending.push_back(next);
             }
         }
-        for (action, _) in expected {
-            assert!(
-                accepted.contains(action),
-                "Pallas does not allow {action}\nfrom {state}"
-            );
+        steps += accepted.len();
+
+        // TLC writes a line for each player or round that an action accepts, but only the name of
+        // the action. So the same name can be more than once and has to be as many times in both.
+        let mut found: Vec<(&str, &str)> = accepted
+            .iter()
+            .map(|(action, next)| (action.split('(').next().unwrap(), next.as_str()))
+            .collect();
+        let mut expected = graph.steps_from(&state);
+        // The specification allows every legal pairing, and Pallas makes one of them
+        for pairing in ["Pair", "PairByHand"] {
+            let made = found.iter().find(|(action, _)| *action == pairing);
+            if let Some(&made) = made {
+                expected.retain(|step| step.0 != pairing || *step == made);
+            }
         }
+        found.sort();
+        expected.sort();
+        assert!(
+            found == expected,
+            "from {state}\nPallas allows {accepted:#?}\nand the specification {expected:#?}"
+        );
     }
 
     let is_archived = |state: &String| state.contains("status=\"Archived\"");
@@ -113,7 +120,7 @@ fn new_tournament(model: &Model) -> Tournament {
 }
 
 /// Tries every action of the specification, whether it makes sense now or not. Returns the ones
-/// that Pallas accepts, with the name that TLC gives them.
+/// that Pallas accepts, with the name and the parameters of the specification.
 fn accepted_actions(tournament: &Tournament, model: &Model) -> Vec<(String, Tournament)> {
     let mut accepted = Vec::new();
     let mut attempt = |name: String, action: &dyn Fn(&mut Tournament) -> Outcome| {

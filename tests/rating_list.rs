@@ -1,11 +1,15 @@
 //! Imports the rating list of FIDE. The players of the fixture are invented, with the columns of
 //! the list of December 2026.
 
+mod common;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use common::test_player;
+use pallas::common::date::Date;
 use pallas::database::{RatingList, RatingListError};
-use pallas::model::players::Title;
+use pallas::model::players::{Birth, Sex, Title};
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rating_list.txt")
@@ -37,6 +41,7 @@ fn reads_every_column() {
     assert_eq!(ana.first_name, "Ana Maria");
     assert_eq!(ana.federation, "ESP");
     assert_eq!(ana.title, Some(Title::WomanFideMaster));
+    assert_eq!(ana.sex, Some(Sex::Female));
     assert_eq!(ana.birth_year, Some(1994));
     assert_eq!(numbers(ana.standard_rating), Some((2101, 20)));
     assert_eq!(numbers(ana.rapid_rating), Some((2050, 20)));
@@ -46,6 +51,23 @@ fn reads_every_column() {
     assert_eq!((last.last_name.as_str(), last.title), ("Onlyname", None));
     assert_eq!(numbers(last.blitz_rating), Some((1477, 40)));
     assert_eq!(list.player(1).unwrap(), None);
+}
+
+#[test]
+fn the_year_of_the_list_does_not_replace_the_whole_date() {
+    let directory = tempfile::tempdir().unwrap();
+    let list = imported(directory.path());
+    let ana = list.player(99_000_001).unwrap().unwrap();
+
+    let mut player = test_player(1, None);
+    ana.update(&mut player);
+    assert_eq!(player.sex, Some(Sex::Female));
+    assert_eq!(player.birth, Some(Birth::Year(1994)));
+
+    let whole_date = Date::new(1994, 5, 18).map(Birth::Date);
+    player.birth = whole_date;
+    ana.update(&mut player);
+    assert_eq!(player.birth, whole_date);
 }
 
 #[test]

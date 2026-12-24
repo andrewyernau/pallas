@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::players::{Player, PlayerId, Rating, Title};
+use crate::model::players::{Birth, Player, PlayerId, Rating, Sex, Title};
 use crate::model::tournaments::GameCategory;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -18,6 +18,10 @@ pub struct Participant {
     pub first_name: String,
     pub fide_id: Option<u32>,
     pub federation: Option<String>,
+    #[serde(default)]
+    pub sex: Option<Sex>,
+    #[serde(default)]
+    pub birth: Option<Birth>,
     pub title: Option<Title>,
     pub rating_at_start: Option<Rating>, // None = unrated
     pub k_factor: Option<u8>,
@@ -41,6 +45,8 @@ impl Participant {
             first_name: player.first_name.clone(),
             fide_id: player.fide_id,
             federation: player.federation.clone(),
+            sex: player.sex,
+            birth: player.birth,
             title: player.title,
             rating_at_start: listed.map(|listed| listed.rating),
             k_factor: listed.map(|listed| listed.k_factor),

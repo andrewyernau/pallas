@@ -18,11 +18,14 @@ use crate::model::players::{Player, PlayerId};
 use crate::model::rounds::{
     BoardNumber, ByeKind, Color, GameOutcome, GameResult, Round, RoundNumber, RoundStatus,
 };
-use crate::model::tournaments::{Tournament, TournamentError, TournamentId, TournamentStatus};
+use crate::model::tournaments::{
+    RatingConfig, Tournament, TournamentError, TournamentId, TournamentStatus,
+};
 use crate::trf::{self, ImportedTournament, TrfFile};
 use crate::ui::components::{dialog, push_button, scroll_to_row};
 use crate::ui::menu::{self, Command, Menu};
 use crate::ui::player_form::{self, LAST_NAME_INPUT, PlayerForm};
+use crate::ui::report_form::{self, CITY_INPUT, ReportForm};
 use crate::ui::swap_form::{self, SwapForm};
 use crate::ui::tournament_form::{self, NAME_INPUT, TournamentDetails, TournamentForm};
 use crate::ui::{
@@ -62,6 +65,7 @@ enum Form {
     Tournament(TournamentForm),
     Player(PlayerForm),
     Swap(SwapForm),
+    Report(ReportForm),
 }
 
 /// Text that the user has to accept before going on.
@@ -112,6 +116,7 @@ pub enum Message {
     TournamentForm(tournament_form::Message),
     PlayerForm(player_form::Message),
     SwapForm(swap_form::Message),
+    ReportForm(report_form::Message),
     /// None when the dialog to choose the file was cancelled
     ExportFileChosen(ExportFormat, Option<PathBuf>),
     ImportFileChosen(Option<PathBuf>),
@@ -223,7 +228,14 @@ impl App {
                         }
                         player_form::Action::Save(player) => {
                             self.database.save_player(&player)?;
-                            if self.change(|tournament| tournament.update_registration(&player))? {
+                            let is_saved = self.change(|tournament| {
+                                if tournament.status() == TournamentStatus::Draft {
+                                    tournament.update_registration(&player)
+                                } else {
+                                    tournament.update_personal_data(&player)
+                                }
+                            })?;
+                            if is_saved {
                                 self.form = None;
                             }
                         }
@@ -239,6 +251,19 @@ impl App {
                         swap_form::Action::Swap(first, second) => {
                             self.form = None;
                             self.change_draft(|tournament| tournament.swap_players(first, second))?;
+                        }
+                    }
+                }
+            }
+
+            Message::ReportForm(message) => {
+                if let Some(Form::Report(form)) = &mut self.form {
+                    match form.update(message) {
+                        report_form::Action::None => {}
+                        report_form::Action::Cancel => self.form = None,
+                        report_form::Action::Submit { city, report } => {
+                            self.form = None;
+                            self.change(|tournament| tournament.set_report(city, report))?;
                         }
                     }
                 }
@@ -348,10 +373,13 @@ impl App {
             Command::EditTournament | Command::CloseRegistration => is_draft,
             Command::ReopenRegistration | Command::StartTournament => is_ready,
 
+            Command::EditReport => status != TournamentStatus::Archived,
+
             Command::AddPlayer => is_draft || is_in_progress,
-            Command::EditPlayer | Command::RemovePlayer => {
-                is_draft && self.selected_participant().is_some()
+            Command::EditPlayer => {
+                status != TournamentStatus::Archived && self.selected_participant().is_some()
             }
+            Command::RemovePlayer => is_draft && self.selected_participant().is_some(),
             Command::GiveHalfPointBye
             | Command::MarkAbsent
             | Command::MarkPresent
@@ -466,6 +494,13 @@ impl App {
             }
 
             Command::StartTournament => self.form = Some(Form::Start),
+
+            Command::EditReport => {
+                if let Some(tournament) = &self.tournament {
+                    self.form = Some(Form::Report(ReportForm::new(tournament)));
+                    return Ok(operation::focus(CITY_INPUT));
+                }
+            }
 
             Command::AddPlayer => {
                 self.view = View::Players;
@@ -922,8 +957,17 @@ impl App {
                 std::fs::write(&file, trf::write(tournament)).map_err(|error| error.to_string())
             }
         };
+        let is_report =
+            format == ExportFormat::Trf && tournament.config().rating == RatingConfig::FideRated;
+        let missing = if is_report {
+            labels::missing_data(&trf::missing_data(tournament))
+        } else {
+            String::new()
+        };
         self.show(match result {
-            Ok(()) => format!("Se ha guardado {}.", file.display()),
+            Ok(()) => format!("Se ha guardado {}. {missing}", file.display())
+                .trim_end()
+                .to_string(),
             Err(error) => format!("No se ha podido guardar {} ({error}).", file.display()),
         });
     }
@@ -1078,6 +1122,7 @@ impl App {
             (Some(Form::Player(form)), Some(tournament)) => {
                 Some(form.view(tournament).map(Message::PlayerForm))
             }
+            (Some(Form::Report(form)), _) => Some(form.view().map(Message::ReportForm)),
             (Some(Form::Swap(form)), _) => Some(form.view().map(Message::SwapForm)),
             (Some(Form::Start), _) => Some(start_form::view().map(Message::StartForm)),
             _ => None,

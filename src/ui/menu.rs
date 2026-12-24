@@ -34,6 +34,7 @@ pub enum Command {
     CloseRegistration,
     ReopenRegistration,
     StartTournament,
+    EditReport,
 
     AddPlayer,
     EditPlayer,
@@ -111,6 +112,7 @@ impl Menu {
                 &[Command::EditTournament],
                 &[Command::CloseRegistration, Command::ReopenRegistration],
                 &[Command::StartTournament],
+                &[Command::EditReport],
             ],
             Menu::Players => &[
                 &[
@@ -172,6 +174,7 @@ impl Command {
             Command::EditTournament => "Datos del torneo...",
             Command::CloseRegistration => "Cerrar inscripción",
             Command::ReopenRegistration => "Reabrir inscripción",
+            Command::EditReport => "Datos para el informe FIDE...",
             Command::AddPlayer => "Añadir jugador...",
             Command::EditPlayer => "Modificar jugador...",
             Command::RemovePlayer => "Quitar jugador...",

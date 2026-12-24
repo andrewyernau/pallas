@@ -42,6 +42,26 @@ impl Date {
         })
     }
 
+    /// The day after, at the same time.
+    pub fn next_day(self) -> Date {
+        let Date {
+            year, month, day, ..
+        } = self;
+        let (year, month, day) = if day < days_in_month(year, month) {
+            (year, month, day + 1)
+        } else if month < 12 {
+            (year, month + 1, 1)
+        } else {
+            (year + 1, 1, 1)
+        };
+        Date {
+            year,
+            month,
+            day,
+            ..self
+        }
+    }
+
     pub fn year(&self) -> u32 {
         self.year
     }
@@ -89,6 +109,15 @@ mod tests {
         assert!(Date::new(2027, 4, 31).is_none());
         assert!(Date::new(2027, 13, 1).is_none());
         assert!(Date::new(2027, 1, 0).is_none());
+    }
+
+    #[test]
+    fn goes_to_the_next_day() {
+        let next = |year, month, day| Date::new(year, month, day).unwrap().next_day();
+        assert_eq!(Some(next(2026, 12, 24)), Date::new(2026, 12, 25));
+        assert_eq!(Some(next(2028, 2, 28)), Date::new(2028, 2, 29));
+        assert_eq!(Some(next(2027, 4, 30)), Date::new(2027, 5, 1));
+        assert_eq!(Some(next(2026, 12, 31)), Date::new(2027, 1, 1));
     }
 
     #[test]

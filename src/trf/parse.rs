@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use super::TrfError;
 use crate::common::date::Date;
-use crate::model::players::{Rating, Title};
+use crate::model::players::{Birth, Rating, Sex, Title};
 use crate::model::rounds::{ByeKind, Color, RoundNumber};
 use crate::model::tie_breaks::TieBreak;
 use crate::model::tournaments::{GameCategory, HalfPoints, ScoringSystem, TimeControl};
@@ -16,7 +16,10 @@ const MAXIMUM_ROUNDS: usize = 99;
 pub struct TrfFile {
     pub(super) name: String,
     pub(super) city: String,
-    pub(super) country: String,
+    pub(super) federation: String,
+    pub(super) chief_arbiter: String,
+    pub(super) deputy_arbiters: Vec<String>,
+    pub(super) round_dates: Vec<Date>,
     pub(super) start_date: Date,
     pub(super) end_date: Option<Date>,
     pub(super) number_of_rounds: Option<u8>,
@@ -34,12 +37,14 @@ pub struct TrfFile {
 #[derive(Debug)]
 pub(super) struct PlayerLine {
     pub number: u16,
+    pub sex: Option<Sex>,
     pub title: Option<Title>,
     pub last_name: String,
     pub first_name: String,
     pub rating: Option<Rating>,
     pub federation: Option<String>,
     pub fide_id: Option<u32>,
+    pub birth: Option<Birth>,
     pub points: Option<HalfPoints>,
     pub rank: Option<usize>,
     pub cells: Vec<Cell>,
@@ -80,7 +85,10 @@ impl TrfFile {
         let mut file = TrfFile {
             name: default_name.to_string(),
             city: String::new(),
-            country: String::new(),
+            federation: String::new(),
+            chief_arbiter: String::new(),
+            deputy_arbiters: Vec::new(),
+            round_dates: Vec::new(),
             start_date: default_date,
             end_date: None,
             number_of_rounds: None,
@@ -115,10 +123,13 @@ impl TrfFile {
             "001" => self.players.push(player(line)?),
             "012" if !value.is_empty() => self.name = value,
             "022" => self.city = value,
-            "032" => self.country = value,
+            "032" => self.federation = value,
+            "102" => self.chief_arbiter = value,
+            "112" if !value.is_empty() => self.deputy_arbiters.push(value),
             // The older files write the dates in many ways, and they are not worth an error
             "042" => self.start_date = date(&value).unwrap_or(self.start_date),
             "052" => self.end_date = date(&value),
+            "132" => self.round_dates = round_dates(line),
             "142" | "XXR" => self.number_of_rounds = Some(line.parse(&value)?),
             "152" => self.initial_color = Some(initial_color(&value).ok_or(line.invalid())?),
             // It can have other options of the program that made the file
@@ -258,12 +269,18 @@ fn player(line: &Line) -> Result<PlayerLine, TrfError> {
     }
     Ok(PlayerLine {
         number,
+        sex: match line.field(10, 10).to_lowercase().as_str() {
+            "m" => Some(Sex::Male),
+            "w" | "f" => Some(Sex::Female),
+            _ => None,
+        },
         title: Title::from_abbreviation(&line.field(11, 13).to_uppercase()),
         last_name: last_name.trim().to_string(),
         first_name: first_name.trim().to_string(),
         rating: rating.map(|rating| Rating(rating as u16)), // four digits always fit
         federation: (!federation.is_empty()).then_some(federation),
         fide_id: line.optional_number(58, 68)?,
+        birth: Birth::parse(&line.field(70, 79)),
         points: if line.field(81, 84).is_empty() {
             None
         } else {
@@ -351,6 +368,14 @@ fn date(text: &str) -> Option<Date> {
         return None; // it does not start with the year
     }
     Date::new(year, month, day)
+}
+
+/// They have two digits for the year. All of them are needed, because each one is for a round.
+fn round_dates(line: &Line) -> Vec<Date> {
+    let positions = (92..=line.characters.len()).step_by(10);
+    let dates =
+        positions.map(|position| date(&format!("20{}", line.field(position, position + 7))));
+    dates.collect::<Option<_>>().unwrap_or_default()
 }
 
 /// Pallas has a single period, so the time of all of them is added up. `40/6000+30:900+30` is

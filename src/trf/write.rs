@@ -5,7 +5,7 @@ use crate::common::date::Date;
 use crate::engine::pairing::virtual_points;
 use crate::engine::standings::{Standing, standings};
 use crate::model::participants::{Participant, ParticipantId, ParticipantStatus};
-use crate::model::players::Title;
+use crate::model::players::{Sex, Title};
 use crate::model::rounds::{
     ByeKind, Color, GameOutcome, GameResult, Round, RoundNumber, RoundStatus,
 };
@@ -17,16 +17,22 @@ use crate::model::tournaments::{
 /// with the boards that are still being played.
 pub fn write(tournament: &Tournament) -> String {
     let config = tournament.config();
+    let report = tournament.report();
     let mut lines = vec![
         format!("012 {}", one_line(tournament.name())),
         format!("022 {}", one_line(&tournament.location().city)),
-        format!("032 {}", one_line(&tournament.location().country)),
+        format!("032 {}", one_line(&report.federation)),
         format!("042 {}", date(tournament.start_date())),
         format!("052 {}", date(tournament.end_date())),
         format!("062 {}", tournament.participants().len()),
         format!("072 {}", rated_players(tournament)),
-        format!("142 {}", config.number_of_rounds),
+        "092 Individual Swiss system".to_string(),
+        format!("102 {}", one_line(&report.chief_arbiter)),
     ];
+    let deputies = report.deputy_arbiters.iter();
+    lines.extend(deputies.map(|name| format!("112 {}", one_line(name))));
+    lines.extend(round_dates(&report.round_dates));
+    lines.push(format!("142 {}", config.number_of_rounds));
     // Before that, the lots have not been drawn
     if !matches!(
         tournament.status(),
@@ -87,6 +93,18 @@ fn scoring(tournament: &Tournament) -> Option<String> {
     Some(line)
 }
 
+/// Each date is over the column of its round.
+fn round_dates(dates: &[Date]) -> Option<String> {
+    if dates.is_empty() {
+        return None;
+    }
+    let mut line = format!("{:<89}", "132");
+    for &round_date in dates {
+        write!(line, "  {}", &date(round_date)[2..]).expect("a string can always grow");
+    }
+    Some(line)
+}
+
 fn time_control(time_control: TimeControl) -> String {
     format!(
         "{}+{}",
@@ -116,14 +134,21 @@ fn player(tournament: &Tournament, participant: &Participant, standing: &Standin
     };
     let number_text = |number: Option<u32>| number.map_or(String::new(), |n| n.to_string());
     let mut line = format!(
-        "001 {:4}  {:>3} {:<33.33} {:>4} {:<3.3} {:>11} {:10} {:4.1} {:4}",
+        "001 {:4} {:1}{:>3} {:<33.33} {:>4} {:<3.3} {:>11} {:10} {:4.1} {:4}",
         participant.pairing_number,
+        match participant.sex {
+            Some(Sex::Male) => "m",
+            Some(Sex::Female) => "w",
+            None => "",
+        },
         participant.title.map_or("", Title::abbreviation),
         one_line(&name),
         number_text(participant.rating_at_start.map(|rating| rating.0.into())),
         participant.federation.as_deref().unwrap_or(""),
         number_text(participant.fide_id),
-        "", // the date of birth is not known
+        participant
+            .birth
+            .map_or(String::new(), |birth| birth.to_string()),
         points(standing.points),
         standing.rank,
     );

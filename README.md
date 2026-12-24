@@ -10,9 +10,9 @@ Pallas is young and FIDE has not endorsed it. Until it does, check with your fed
 
 The rounds are paired with the FIDE (Dutch) system in force since February 2026 (C.04.3), with the Baku acceleration as an option (C.04.7). The standings can use all the individual tie-breaks of C.07, and the engine also calculates the rating changes of B.02, although there is no screen for them yet. A tournament file from before 2026 can also be imported.
 
-The exported file does not yet have everything that a rating report needs, such as the arbiters and the dates of birth.
+The exported file has what FIDE asks for in the report of a rated tournament, with the arbiters, the date of each round, and the sex and the date of birth of the players. When something is missing, Pallas tells you after exporting it.
 
-The interface is in Spanish for now. Round robins, team tournaments and the complete report for FIDE are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
+The interface is in Spanish for now. Round robins and team tournaments are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
 
 ## Installing it
 

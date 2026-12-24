@@ -33,7 +33,7 @@ The annex also has tie-breaks for teams, and Pallas does not support team tourna
 
 Pallas writes TRF26 and also reads the older files, with their XXR, XXC and XXA lines. When a file has something that Pallas cannot respect, such as teams, prohibited pairings, full-point byes or another pairing system, it is rejected with an explanation instead of being imported with changes.
 
-The arbiters, the date of each round, and the sex and the date of birth of the players are not written yet. They are mandatory or checked in a report for rating.
+The file has the data that a report for rating needs, which are the arbiters, the federation, the date of each round, and the sex and the date of birth of the players. The arbiter can complete them until the tournament is archived, and the application says what is missing when it exports a tournament that is rated by FIDE. No report made with Pallas has been sent to FIDE yet.
 
 ## Checker and generator
 
