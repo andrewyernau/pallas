@@ -1,6 +1,6 @@
 [package]
 name = "pallas"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 description = "Desktop application to run chess tournaments with the FIDE rules"
 repository = "https://github.com/andrewyernau/pallas"
