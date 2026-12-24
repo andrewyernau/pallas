@@ -5,6 +5,7 @@ use std::fmt;
 use crate::engine::history::{Outcome, RecordKind, history, points_after};
 use crate::engine::rating::{RatingReport, rating_report};
 use crate::engine::standings;
+use crate::language::tr;
 use crate::model::participants::{Participant, ParticipantId};
 use crate::model::players::Title;
 use crate::model::rounds::{Pairing, Round};
@@ -20,7 +21,14 @@ pub struct Listing {
 }
 
 /// The columns with the names of people. The others are short.
-pub const NAME_COLUMNS: [&str; 3] = ["Nombre", "Blancas", "Negras"];
+pub fn is_name_column(title: &str) -> bool {
+    [
+        tr("Nombre", "Name"),
+        tr("Blancas", "White"),
+        tr("Negras", "Black"),
+    ]
+    .contains(&title)
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
@@ -70,16 +78,16 @@ pub fn players(tournament: &Tournament) -> Listing {
         ]
     };
     Listing {
-        name: "Jugadores".to_string(),
-        title: "Lista de jugadores".to_string(),
+        name: tr("Jugadores", "Players").to_string(),
+        title: tr("Lista de jugadores", "List of players").to_string(),
         columns: titles(&[
-            "N.º",
-            "Título",
-            "Nombre",
-            "Elo",
+            tr("N.º", "No."),
+            tr("Título", "Title"),
+            tr("Nombre", "Name"),
+            tr("Elo", "Rating"),
             "K",
-            "Federación",
-            "ID FIDE",
+            tr("Federación", "Federation"),
+            tr("ID FIDE", "FIDE ID"),
         ]),
         rows: tournament.participants().iter().map(row).collect(),
     }
@@ -109,23 +117,33 @@ pub fn round(tournament: &Tournament, round: &Round) -> Listing {
         ]);
     }
     Listing {
-        name: format!("Ronda {}", round.number),
-        title: format!(
-            "Ronda {} de {}",
-            round.number,
-            tournament.config().number_of_rounds
+        name: tr(
+            format!("Ronda {}", round.number),
+            format!("Round {}", round.number),
+        ),
+        title: tr(
+            format!(
+                "Ronda {} de {}",
+                round.number,
+                tournament.config().number_of_rounds
+            ),
+            format!(
+                "Round {} of {}",
+                round.number,
+                tournament.config().number_of_rounds
+            ),
         ),
         columns: titles(&[
-            "Mesa",
-            "N.º",
-            "Blancas",
-            "Elo",
-            "Puntos",
-            "Resultado",
-            "Puntos",
-            "N.º",
-            "Negras",
-            "Elo",
+            tr("Mesa", "Board"),
+            tr("N.º", "No."),
+            tr("Blancas", "White"),
+            tr("Elo", "Rating"),
+            tr("Puntos", "Points"),
+            tr("Resultado", "Result"),
+            tr("Puntos", "Points"),
+            tr("N.º", "No."),
+            tr("Negras", "Black"),
+            tr("Elo", "Rating"),
         ]),
         rows,
     }
@@ -168,7 +186,15 @@ fn player_cells(tournament: &Tournament, round: &Round, id: ParticipantId) -> [C
 
 pub fn standings(tournament: &Tournament) -> Listing {
     let tie_breaks = &tournament.config().tie_breaks;
-    let mut columns = titles(&["Puesto", "N.º", "Título", "Nombre", "Fed.", "Elo", "Puntos"]);
+    let mut columns = titles(&[
+        tr("Puesto", "Rank"),
+        tr("N.º", "No."),
+        tr("Título", "Title"),
+        tr("Nombre", "Name"),
+        "Fed.",
+        tr("Elo", "Rating"),
+        tr("Puntos", "Points"),
+    ]);
     columns.extend(tie_breaks.iter().map(|tie_break| tie_break.code()));
 
     let mut rows = Vec::new();
@@ -191,7 +217,7 @@ pub fn standings(tournament: &Tournament) -> Listing {
         rows.push(row);
     }
     Listing {
-        name: "Clasificación".to_string(),
+        name: tr("Clasificación", "Standings").to_string(),
         title: labels::standings_title(tournament),
         columns,
         rows,
@@ -204,9 +230,9 @@ pub fn crosstable(tournament: &Tournament) -> Listing {
     let participants = tournament.participants();
     let standings = standings::standings(tournament, &tournament.config().tie_breaks);
 
-    let mut columns = titles(&["N.º", "Nombre", "Elo"]);
+    let mut columns = titles(&[tr("N.º", "No."), tr("Nombre", "Name"), tr("Elo", "Rating")]);
     columns.extend(participants.iter().map(|p| p.pairing_number.to_string()));
-    columns.extend(titles(&["Puntos", "Puesto"]));
+    columns.extend(titles(&[tr("Puntos", "Points"), tr("Puesto", "Rank")]));
 
     let mut rows = Vec::new();
     for participant in participants {
@@ -228,8 +254,8 @@ pub fn crosstable(tournament: &Tournament) -> Listing {
         rows.push(row);
     }
     Listing {
-        name: "Cuadro".to_string(),
-        title: "Cuadro de resultados".to_string(),
+        name: tr("Cuadro", "Crosstable").to_string(),
+        title: tr("Cuadro de resultados", "Crosstable").to_string(),
         columns,
         rows,
     }
@@ -301,19 +327,19 @@ pub fn rating_changes(tournament: &Tournament) -> Listing {
         row
     };
     Listing {
-        name: "Variación de Elo".to_string(),
-        title: "Variación de Elo".to_string(),
+        name: tr("Variación de Elo", "Rating changes").to_string(),
+        title: tr("Variación de Elo", "Rating changes").to_string(),
         columns: titles(&[
-            "N.º",
-            "Título",
-            "Nombre",
-            "Elo",
-            "Partidas",
-            "Puntos",
-            "Esperados",
+            tr("N.º", "No."),
+            tr("Título", "Title"),
+            tr("Nombre", "Name"),
+            tr("Elo", "Rating"),
+            tr("Partidas", "Games"),
+            tr("Puntos", "Points"),
+            tr("Esperados", "Expected"),
             "K",
-            "Variación",
-            "Elo inicial",
+            tr("Variación", "Change"),
+            tr("Elo inicial", "Initial rating"),
         ]),
         rows: tournament.participants().iter().map(row).collect(),
     }

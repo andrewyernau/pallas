@@ -7,6 +7,7 @@ use directories::ProjectDirs;
 use iced::Size;
 use pallas::app::App;
 use pallas::database::{Database, RatingList};
+use pallas::language::{self, Language};
 use pallas::ui::theme;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -14,7 +15,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let file = directories.data_dir().join("pallas.db");
     // Checked before opening the window, to stop with a clear message if the file is not valid
     let rating_list = RatingList::new(directories.data_dir().join("fide_list.db"));
-    App::new(Database::open(&file)?, rating_list.clone())
+    let database = Database::open(&file)?;
+    let language = database.language()?.unwrap_or_else(language_of_the_system);
+    language::use_language(language);
+    App::new(database, rating_list.clone())
         .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
 
     let start = move || {
@@ -36,4 +40,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
         .run()?;
     Ok(())
+}
+
+fn language_of_the_system() -> Language {
+    let code = sys_locale::get_locale();
+    code.map_or(Language::English, |code| Language::from_code(&code))
 }

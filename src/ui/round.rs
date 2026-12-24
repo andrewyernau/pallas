@@ -7,6 +7,7 @@ use iced::widget::{column, text};
 use super::components::{Column, TableRow, table};
 use super::labels;
 use crate::engine::history::points_after;
+use crate::language::tr;
 use crate::model::participants::ParticipantId;
 use crate::model::rounds::{BoardNumber, ByeAssignment, Pairing, Round, RoundStatus};
 use crate::model::tournaments::Tournament;
@@ -16,18 +17,20 @@ pub enum Message {
     Select(BoardNumber),
 }
 
-const COLUMNS: [Column; 10] = [
-    Column::new("Mesa", Fixed(50.0)),
-    Column::new("N.º", Fixed(45.0)),
-    Column::new("Blancas", Fill),
-    Column::new("Elo", Fixed(50.0)),
-    Column::new("Puntos", Fixed(60.0)),
-    Column::new("Resultado", Fixed(80.0)),
-    Column::new("Puntos", Fixed(60.0)),
-    Column::new("N.º", Fixed(45.0)),
-    Column::new("Negras", Fill),
-    Column::new("Elo", Fixed(50.0)),
-];
+fn columns() -> [Column; 10] {
+    [
+        Column::new(tr("Mesa", "Board"), Fixed(50.0)),
+        Column::new(tr("N.º", "No."), Fixed(45.0)),
+        Column::new(tr("Blancas", "White"), Fill),
+        Column::new(tr("Elo", "Rating"), Fixed(55.0)),
+        Column::new(tr("Puntos", "Points"), Fixed(60.0)),
+        Column::new(tr("Resultado", "Result"), Fixed(80.0)),
+        Column::new(tr("Puntos", "Points"), Fixed(60.0)),
+        Column::new(tr("N.º", "No."), Fixed(45.0)),
+        Column::new(tr("Negras", "Black"), Fill),
+        Column::new(tr("Elo", "Rating"), Fixed(55.0)),
+    ]
+}
 
 pub fn view<'a>(
     tournament: &'a Tournament,
@@ -41,7 +44,7 @@ pub fn view<'a>(
     let byes = round.byes.iter().map(|bye| bye_row(tournament, round, bye));
     column![
         text(heading(tournament, round)),
-        table(&COLUMNS, pairings.chain(byes))
+        table(&columns(), pairings.chain(byes))
     ]
     .spacing(6)
     .into()
@@ -53,17 +56,31 @@ fn heading(tournament: &Tournament, round: &Round) -> String {
         .iter()
         .filter(|pairing| pairing.result.is_none());
     let state = match (round.status, results.count()) {
-        (RoundStatus::Paired, _) if round.changed_by_hand => {
-            "Emparejamiento sin publicar, cambiado a mano.".to_string()
+        (RoundStatus::Paired, _) if round.changed_by_hand => tr(
+            "Emparejamiento sin publicar, cambiado a mano.",
+            "Pairing not published, changed by hand.",
+        )
+        .to_string(),
+        (RoundStatus::Paired, _) => {
+            tr("Emparejamiento sin publicar.", "Pairing not published.").to_string()
         }
-        (RoundStatus::Paired, _) => "Emparejamiento sin publicar.".to_string(),
-        (RoundStatus::Completed, _) => "Cerrada.".to_string(),
-        (_, 0) => "Están todos los resultados, ya se puede cerrar.".to_string(),
-        (_, 1) => "Falta 1 resultado.".to_string(),
-        (_, missing) => format!("Faltan {missing} resultados."),
+        (RoundStatus::Completed, _) => tr("Cerrada.", "Closed.").to_string(),
+        (_, 0) => tr(
+            "Están todos los resultados, ya se puede cerrar.",
+            "All the results are in, it can be closed.",
+        )
+        .to_string(),
+        (_, 1) => tr("Falta 1 resultado.", "1 result is missing.").to_string(),
+        (_, missing) => tr(
+            format!("Faltan {missing} resultados."),
+            format!("{missing} results are missing."),
+        ),
     };
     let total = tournament.config().number_of_rounds;
-    format!("Ronda {} de {total}. {state}", round.number)
+    tr(
+        format!("Ronda {} de {total}. {state}", round.number),
+        format!("Round {} of {total}. {state}", round.number),
+    )
 }
 
 /// How a player appears in the row. The points are the ones before the round.

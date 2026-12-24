@@ -5,6 +5,7 @@ use iced::{Element, Fill};
 
 use super::components::horizontal_line;
 use super::theme;
+use crate::language::{Language, tr};
 use crate::model::rounds::{GameOutcome, GameResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +66,7 @@ pub enum Command {
     ShowCrosstable,
     ShowPreviousRound,
     ShowNextRound,
+    UseLanguage(Language),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -82,17 +84,17 @@ const MENUS: [Menu; 5] = [
     Menu::Round,
     Menu::View,
 ];
-const TITLE_WIDTH: f32 = 84.0;
+const TITLE_WIDTH: f32 = 96.0;
 const MENU_WIDTH: f32 = 330.0;
 
 impl Menu {
     fn title(self) -> &'static str {
         match self {
-            Menu::File => "Archivo",
-            Menu::Tournament => "Torneo",
-            Menu::Players => "Jugadores",
-            Menu::Round => "Ronda",
-            Menu::View => "Ver",
+            Menu::File => tr("Archivo", "File"),
+            Menu::Tournament => tr("Torneo", "Tournament"),
+            Menu::Players => tr("Jugadores", "Players"),
+            Menu::Round => tr("Ronda", "Round"),
+            Menu::View => tr("Ver", "View"),
         }
     }
 
@@ -158,6 +160,10 @@ impl Menu {
                     Command::ShowCrosstable,
                 ],
                 &[Command::ShowPreviousRound, Command::ShowNextRound],
+                &[
+                    Command::UseLanguage(Language::Spanish),
+                    Command::UseLanguage(Language::English),
+                ],
             ],
         }
     }
@@ -166,50 +172,76 @@ impl Menu {
 impl Command {
     fn label(self) -> &'static str {
         match self {
-            Command::NewTournament => "Nuevo torneo...",
-            Command::OpenTournament => "Abrir torneo",
-            Command::CloseTournament => "Cerrar torneo",
-            Command::DeleteTournament => "Borrar torneo...",
-            Command::ExportToExcel => "Exportar todo a Excel...",
-            Command::ExportToPdf => "Exportar esta lista a PDF...",
-            Command::ImportTrf => "Importar un torneo TRF...",
-            Command::ImportRatingList => "Importar la lista de Elo de la FIDE...",
-            Command::ExportToTrf => "Exportar el torneo a TRF...",
-            Command::Quit => "Salir",
-            Command::EditTournament => "Datos del torneo...",
-            Command::CloseRegistration => "Cerrar inscripción",
-            Command::ReopenRegistration => "Reabrir inscripción",
-            Command::EditReport => "Datos para el informe FIDE...",
-            Command::AddPlayer => "Añadir jugador...",
-            Command::EditPlayer => "Modificar jugador...",
-            Command::RemovePlayer => "Quitar jugador...",
-            Command::StartTournament => "Empezar torneo...",
-            Command::GiveHalfPointBye => "Bye de medio punto en la próxima ronda",
-            Command::MarkAbsent => "Ausente en la próxima ronda",
-            Command::MarkPresent => "Juega la próxima ronda",
-            Command::WithdrawPlayer => "Retirar del torneo",
-            Command::ReinstatePlayer => "Reincorporar al torneo",
-            Command::PairRound => "Emparejar la ronda siguiente",
-            Command::DiscardRound => "Deshacer emparejamiento",
-            Command::PublishRound => "Publicar emparejamiento...",
-            Command::CloseRound => "Cerrar ronda",
-            Command::SwapPlayers => "Intercambiar jugadores...",
-            Command::SwapColors => "Cambiar los colores de la mesa",
+            Command::NewTournament => tr("Nuevo torneo...", "New tournament..."),
+            Command::OpenTournament => tr("Abrir torneo", "Open tournament"),
+            Command::CloseTournament => tr("Cerrar torneo", "Close tournament"),
+            Command::DeleteTournament => tr("Borrar torneo...", "Delete tournament..."),
+            Command::ExportToExcel => {
+                tr("Exportar todo a Excel...", "Export everything to Excel...")
+            }
+            Command::ExportToPdf => {
+                tr("Exportar esta lista a PDF...", "Export this list to PDF...")
+            }
+            Command::ImportTrf => tr("Importar un torneo TRF...", "Import a TRF tournament..."),
+            Command::ImportRatingList => tr(
+                "Importar la lista de Elo de la FIDE...",
+                "Import the FIDE rating list...",
+            ),
+            Command::ExportToTrf => tr(
+                "Exportar el torneo a TRF...",
+                "Export the tournament to TRF...",
+            ),
+            Command::Quit => tr("Salir", "Quit"),
+            Command::EditTournament => tr("Datos del torneo...", "Tournament details..."),
+            Command::CloseRegistration => tr("Cerrar inscripción", "Close registration"),
+            Command::ReopenRegistration => tr("Reabrir inscripción", "Reopen registration"),
+            Command::EditReport => tr(
+                "Datos para el informe FIDE...",
+                "Details for the FIDE report...",
+            ),
+            Command::AddPlayer => tr("Añadir jugador...", "Add player..."),
+            Command::EditPlayer => tr("Modificar jugador...", "Edit player..."),
+            Command::RemovePlayer => tr("Quitar jugador...", "Remove player..."),
+            Command::StartTournament => tr("Empezar torneo...", "Start tournament..."),
+            Command::GiveHalfPointBye => tr(
+                "Bye de medio punto en la próxima ronda",
+                "Half-point bye in the next round",
+            ),
+            Command::MarkAbsent => tr("Ausente en la próxima ronda", "Absent in the next round"),
+            Command::MarkPresent => tr("Juega la próxima ronda", "Plays the next round"),
+            Command::WithdrawPlayer => tr("Retirar del torneo", "Withdraw from the tournament"),
+            Command::ReinstatePlayer => tr("Reincorporar al torneo", "Return to the tournament"),
+            Command::PairRound => tr("Emparejar la ronda siguiente", "Pair the next round"),
+            Command::DiscardRound => tr("Deshacer emparejamiento", "Undo the pairing"),
+            Command::PublishRound => tr("Publicar emparejamiento...", "Publish the pairing..."),
+            Command::CloseRound => tr("Cerrar ronda", "Close round"),
+            Command::SwapPlayers => tr("Intercambiar jugadores...", "Swap players..."),
+            Command::SwapColors => tr(
+                "Cambiar los colores de la mesa",
+                "Swap the colors of the board",
+            ),
             Command::SetResult(result) => match result {
-                GameResult::Played(GameOutcome::WhiteWin) => "Ganan blancas",
-                GameResult::Played(GameOutcome::Draw) => "Tablas",
-                GameResult::Played(GameOutcome::BlackWin) => "Ganan negras",
-                GameResult::WhiteForfeitWin => "Negras no se presentan",
-                GameResult::BlackForfeitWin => "Blancas no se presentan",
-                GameResult::DoubleForfeit => "No se presenta ninguno",
+                GameResult::Played(GameOutcome::WhiteWin) => tr("Ganan blancas", "White wins"),
+                GameResult::Played(GameOutcome::Draw) => tr("Tablas", "Draw"),
+                GameResult::Played(GameOutcome::BlackWin) => tr("Ganan negras", "Black wins"),
+                GameResult::WhiteForfeitWin => {
+                    tr("Negras no se presentan", "Black does not show up")
+                }
+                GameResult::BlackForfeitWin => {
+                    tr("Blancas no se presentan", "White does not show up")
+                }
+                GameResult::DoubleForfeit => tr("No se presenta ninguno", "Nobody shows up"),
             },
-            Command::ShowPlayers => "Lista de jugadores",
-            Command::ShowRound => "Última ronda",
-            Command::ShowStandings => "Clasificación",
-            Command::ShowRatingChanges => "Variación de Elo",
-            Command::ShowCrosstable => "Cuadro de la liga",
-            Command::ShowPreviousRound => "Ronda anterior",
-            Command::ShowNextRound => "Ronda posterior",
+            Command::ShowPlayers => tr("Lista de jugadores", "List of players"),
+            Command::ShowRound => tr("Última ronda", "Last round"),
+            Command::ShowStandings => tr("Clasificación", "Standings"),
+            Command::ShowRatingChanges => tr("Variación de Elo", "Rating changes"),
+            Command::ShowCrosstable => tr("Cuadro de la liga", "Crosstable"),
+            Command::ShowPreviousRound => tr("Ronda anterior", "Previous round"),
+            Command::ShowNextRound => tr("Ronda posterior", "Following round"),
+            // Each one in its own language, for whoever does not understand the other
+            Command::UseLanguage(Language::Spanish) => "Español",
+            Command::UseLanguage(Language::English) => "English",
         }
     }
 
@@ -217,7 +249,7 @@ impl Command {
         match self {
             Command::NewTournament => "Ctrl+N",
             Command::AddPlayer => "Ins",
-            Command::RemovePlayer => "Supr",
+            Command::RemovePlayer => tr("Supr", "Del"),
             Command::SetResult(GameResult::Played(GameOutcome::WhiteWin)) => "1",
             Command::SetResult(GameResult::Played(GameOutcome::Draw)) => "5",
             Command::SetResult(GameResult::Played(GameOutcome::BlackWin)) => "0",
@@ -226,8 +258,8 @@ impl Command {
             Command::ShowStandings => "F4",
             Command::ShowRatingChanges => "F5",
             Command::ShowCrosstable => "F6",
-            Command::ShowPreviousRound => "Re Pág",
-            Command::ShowNextRound => "Av Pág",
+            Command::ShowPreviousRound => tr("Re Pág", "Page Up"),
+            Command::ShowNextRound => tr("Av Pág", "Page Down"),
             _ => "",
         }
     }

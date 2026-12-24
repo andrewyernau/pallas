@@ -7,6 +7,7 @@ use iced::widget::{column, text};
 use super::components::{Column, TableRow, table};
 use super::labels;
 use crate::engine::standings::Standing;
+use crate::language::tr;
 use crate::model::players::Title;
 use crate::model::tournaments::Tournament;
 
@@ -15,13 +16,13 @@ pub fn view<'a, M: Clone + 'a>(
     standings: &[Standing],
 ) -> Element<'a, M> {
     let mut columns = vec![
-        Column::new("Puesto", Fixed(60.0)),
-        Column::new("N.º", Fixed(45.0)),
-        Column::new("Título", Fixed(55.0)),
-        Column::new("Nombre", Fill),
+        Column::new(tr("Puesto", "Rank"), Fixed(60.0)),
+        Column::new(tr("N.º", "No."), Fixed(45.0)),
+        Column::new(tr("Título", "Title"), Fixed(55.0)),
+        Column::new(tr("Nombre", "Name"), Fill),
         Column::new("Fed.", Fixed(50.0)),
-        Column::new("Elo", Fixed(55.0)),
-        Column::new("Puntos", Fixed(60.0)),
+        Column::new(tr("Elo", "Rating"), Fixed(55.0)),
+        Column::new(tr("Puntos", "Points"), Fixed(60.0)),
     ];
     for tie_break in &tournament.config().tie_breaks {
         columns.push(Column {
