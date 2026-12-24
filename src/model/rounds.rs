@@ -13,6 +13,9 @@ pub struct Round {
     pub pairings: Vec<Pairing>, // Here we will allocate all player pairings i-j per round
     // Vec, not Option: at most one pairing-allocated bye, but several players can request a bye
     pub byes: Vec<ByeAssignment>,
+    /// The arbiter changed the calculated pairing, so it may not respect all the rules
+    #[serde(default)]
+    pub changed_by_hand: bool,
 }
 
 impl Round {

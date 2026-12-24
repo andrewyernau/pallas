@@ -53,6 +53,9 @@ fn heading(tournament: &Tournament, round: &Round) -> String {
         .iter()
         .filter(|pairing| pairing.result.is_none());
     let state = match (round.status, results.count()) {
+        (RoundStatus::Paired, _) if round.changed_by_hand => {
+            "Emparejamiento sin publicar, cambiado a mano.".to_string()
+        }
         (RoundStatus::Paired, _) => "Emparejamiento sin publicar.".to_string(),
         (RoundStatus::Completed, _) => "Cerrada.".to_string(),
         (_, 0) => "Están todos los resultados, ya se puede cerrar.".to_string(),

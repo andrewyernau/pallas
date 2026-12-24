@@ -10,6 +10,7 @@ use iced::{Element, Fill, Subscription, Task};
 
 use crate::common::date::Date;
 use crate::database::{Database, DatabaseError};
+use crate::engine::pairing::{PairingError, broken_rules};
 use crate::engine::standings::{Standing, standings};
 use crate::export::{self, Listing};
 use crate::model::participants::{Participant, ParticipantStatus};
@@ -22,6 +23,7 @@ use crate::trf::{self, ImportedTournament, TrfFile};
 use crate::ui::components::{dialog, push_button, scroll_to_row};
 use crate::ui::menu::{self, Command, Menu};
 use crate::ui::player_form::{self, LAST_NAME_INPUT, PlayerForm};
+use crate::ui::swap_form::{self, SwapForm};
 use crate::ui::tournament_form::{self, NAME_INPUT, TournamentDetails, TournamentForm};
 use crate::ui::{
     labels, participants, round, standings as standings_table, start_form, tournament_list,
@@ -57,6 +59,7 @@ enum Form {
     Start,
     Tournament(TournamentForm),
     Player(PlayerForm),
+    Swap(SwapForm),
 }
 
 /// Text that the user has to accept before going on.
@@ -71,6 +74,8 @@ enum Question {
     DeleteTournament(TournamentId),
     RemovePlayer(PlayerId),
     PublishRound,
+    /// When there is no legal pairing
+    PairByHand,
     /// Correction of a round that is already closed
     ChangeResult(RoundNumber, BoardNumber, GameResult),
 }
@@ -104,6 +109,7 @@ pub enum Message {
     StartForm(start_form::Message),
     TournamentForm(tournament_form::Message),
     PlayerForm(player_form::Message),
+    SwapForm(swap_form::Message),
     /// None when the dialog to choose the file was cancelled
     ExportFileChosen(ExportFormat, Option<PathBuf>),
     ImportFileChosen(Option<PathBuf>),
@@ -218,6 +224,19 @@ impl App {
                 }
             }
 
+            Message::SwapForm(message) => {
+                if let Some(Form::Swap(form)) = &mut self.form {
+                    match form.update(message) {
+                        swap_form::Action::None => {}
+                        swap_form::Action::Cancel => self.form = None,
+                        swap_form::Action::Swap(first, second) => {
+                            self.form = None;
+                            self.change_draft(|tournament| tournament.swap_players(first, second))?;
+                        }
+                    }
+                }
+            }
+
             Message::ExportFileChosen(format, Some(file)) => self.export(format, file),
             Message::ImportFileChosen(Some(file)) => return self.import(&file),
             Message::ExportFileChosen(_, None) | Message::ImportFileChosen(None) => {}
@@ -232,6 +251,12 @@ impl App {
                     Some(Question::RemovePlayer(id)) => self.remove_player(id)?,
                     Some(Question::PublishRound) => {
                         self.change(Tournament::publish_round)?;
+                        return Ok(self.show_last_round());
+                    }
+                    Some(Question::PairByHand) => {
+                        self.change_draft(|tournament| {
+                            tournament.pair_next_round_by_hand().map(|_| ())
+                        })?;
                         return Ok(self.show_last_round());
                     }
                     Some(Question::ChangeResult(round, board, result)) => {
@@ -323,6 +348,10 @@ impl App {
             }
             Command::DiscardRound | Command::PublishRound => {
                 last_round == Some(RoundStatus::Paired)
+            }
+            Command::SwapPlayers | Command::SwapColors => {
+                let shown_status = self.shown_round().map(|round| round.status);
+                shown_status == Some(RoundStatus::Paired) && self.selected_board.is_some()
             }
             Command::CloseRound => matches!(
                 last_round,
@@ -426,25 +455,34 @@ impl App {
             | Command::WithdrawPlayer
             | Command::ReinstatePlayer => self.change_participation(command)?,
 
-            Command::PairRound => {
-                if self.change(|tournament| tournament.pair_next_round().map(|_| ()))? {
-                    return Ok(self.show_last_round());
-                }
-            }
+            Command::PairRound => return self.pair_round(),
             Command::DiscardRound => {
                 self.change(Tournament::discard_draft_round)?;
                 return Ok(self.show_last_round());
             }
             Command::PublishRound => {
+                let warning = self.broken_rules();
+                let question = "¿Publicar el emparejamiento? Después ya no se podrá deshacer.";
                 self.notice = Some(Notice {
-                    text: "¿Publicar el emparejamiento? Después ya no se podrá deshacer."
-                        .to_string(),
+                    text: format!("{warning} {question}").trim_start().to_string(),
                     question: Some(Question::PublishRound),
                 });
             }
             Command::CloseRound => {
                 if self.change(Tournament::complete_round)? {
                     return Ok(self.show_most_useful());
+                }
+            }
+            Command::SwapPlayers => {
+                if let (Some(tournament), Some(round)) = (&self.tournament, self.shown_round()) {
+                    let mut pairings = round.pairings.iter();
+                    let selected = pairings.find(|p| Some(p.board) == self.selected_board);
+                    self.form = Some(Form::Swap(SwapForm::new(tournament, round, selected)));
+                }
+            }
+            Command::SwapColors => {
+                if let Some(board) = self.selected_board {
+                    self.change_draft(|tournament| tournament.swap_colors(board))?;
                 }
             }
             Command::SetResult(result) => return self.ask_or_set_result(result),
@@ -606,6 +644,56 @@ impl App {
         self.database.save_tournament(&tournament)?;
         self.tournament = Some(tournament);
         Ok(true)
+    }
+
+    fn pair_round(&mut self) -> Result<Task<Message>, DatabaseError> {
+        let mut has_legal_pairing = true;
+        let is_paired = self.change(|tournament| {
+            let result = tournament.pair_next_round().map(|_| ());
+            let no_legal_pairing = TournamentError::Pairing(PairingError::NoLegalPairing);
+            has_legal_pairing = result != Err(no_legal_pairing);
+            result
+        })?;
+        if is_paired {
+            return Ok(self.show_last_round());
+        }
+        if !has_legal_pairing {
+            self.notice = Some(Notice {
+                text: "No hay ningún emparejamiento que cumpla las normas, así que decide el \
+                       árbitro principal. ¿Emparejar a los que van seguidos en la clasificación, \
+                       para cambiarlos después a mano?"
+                    .to_string(),
+                question: Some(Question::PairByHand),
+            });
+        }
+        Ok(Task::none())
+    }
+
+    /// Changes the pairing that is not published yet, and warns if it breaks any rule.
+    fn change_draft(
+        &mut self,
+        change: impl FnOnce(&mut Tournament) -> Result<(), TournamentError>,
+    ) -> Result<(), DatabaseError> {
+        if self.change(change)? {
+            let warning = self.broken_rules();
+            if !warning.is_empty() {
+                self.show(warning);
+            }
+        }
+        Ok(())
+    }
+
+    /// The rules that the last round does not respect. The calculated pairings always do.
+    fn broken_rules(&self) -> String {
+        let Some(tournament) = &self.tournament else {
+            return String::new();
+        };
+        match tournament.rounds().last() {
+            Some(round) if round.changed_by_hand => {
+                labels::broken_rules(tournament, &broken_rules(tournament, round))
+            }
+            _ => String::new(),
+        }
     }
 
     /// Changes the open tournament, or creates a new one if the form was for that.
@@ -897,6 +985,7 @@ impl App {
             (Some(Form::Player(form)), Some(tournament)) => {
                 Some(form.view(tournament).map(Message::PlayerForm))
             }
+            (Some(Form::Swap(form)), _) => Some(form.view().map(Message::SwapForm)),
             (Some(Form::Start), _) => Some(start_form::view().map(Message::StartForm)),
             _ => None,
         };

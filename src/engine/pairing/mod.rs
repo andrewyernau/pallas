@@ -5,6 +5,7 @@ mod card;
 mod color;
 mod dutch;
 mod matching;
+mod rules;
 mod weight;
 
 use std::cmp::{Ordering, Reverse};
@@ -17,6 +18,7 @@ use crate::model::tournaments::{HalfPoints, PairingSystem, Tournament};
 
 pub(crate) use acceleration::{last_accelerated_participant, virtual_points};
 use card::PlayerCard;
+pub use rules::{BrokenRule, broken_rules};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PairingError {
@@ -48,6 +50,13 @@ pub struct PairedRound {
     pub bye: Option<ParticipantId>,
 }
 
+/// The players are positions in the list of cards.
+struct PairedCards {
+    /// (higher ranked, lower ranked)
+    pairs: Vec<(usize, usize)>,
+    bye: Option<usize>,
+}
+
 /// Pairs the next round among the available participants.
 pub fn pair_round(
     tournament: &Tournament,
@@ -56,13 +65,42 @@ pub fn pair_round(
     if available.is_empty() {
         return Err(PairingError::NobodyToPair);
     }
-    let mut cards = card::build_cards(tournament, available);
-    cards.sort_by_key(|card| (Reverse(card.pairing_score), card.effective_number));
-
+    let cards = sorted_cards(tournament, available);
     let result = match tournament.config().pairing_system {
         PairingSystem::FideDutch => dutch::pair(&cards)?,
     };
+    Ok(boards(tournament, &cards, result))
+}
 
+/// Puts together those who are next to each other in the standings, even if they have already
+/// played. It is where the arbiter starts when the rules leave no legal pairing.
+pub fn pair_neighbors(
+    tournament: &Tournament,
+    available: &[ParticipantId],
+) -> Result<PairedRound, PairingError> {
+    if available.is_empty() {
+        return Err(PairingError::NobodyToPair);
+    }
+    let cards = sorted_cards(tournament, available);
+    let mut players: Vec<usize> = (0..cards.len()).collect();
+    let mut bye = None;
+    if players.len() % 2 == 1 {
+        let last = players.len() - 1;
+        let lowest_allowed = cards.iter().rposition(|card| card.can_receive_bye);
+        bye = Some(players.remove(lowest_allowed.unwrap_or(last)));
+    }
+    let pairs = players.chunks(2).map(|pair| (pair[0], pair[1])).collect();
+    Ok(boards(tournament, &cards, PairedCards { pairs, bye }))
+}
+
+fn sorted_cards(tournament: &Tournament, available: &[ParticipantId]) -> Vec<PlayerCard> {
+    let mut cards = card::build_cards(tournament, available);
+    cards.sort_by_key(|card| (Reverse(card.pairing_score), card.effective_number));
+    cards
+}
+
+/// Decides the colors and the order of the boards.
+fn boards(tournament: &Tournament, cards: &[PlayerCard], result: PairedCards) -> PairedRound {
     let mut pairs: Vec<(&PlayerCard, &PlayerCard)> = result
         .pairs
         .iter()
@@ -92,10 +130,10 @@ pub fn pair_round(
             result: None,
         });
     }
-    Ok(PairedRound {
+    PairedRound {
         pairings,
         bye: result.bye.map(|index| cards[index].id),
-    })
+    }
 }
 
 /// Key to sort the boards of the next round as `pair_round` does, for the pairings made by

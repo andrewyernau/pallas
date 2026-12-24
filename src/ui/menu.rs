@@ -48,6 +48,10 @@ pub enum Command {
     PublishRound,
     DiscardRound,
     CloseRound,
+    /// Changes in a pairing that is not published yet
+    SwapPlayers,
+    /// Of the selected board
+    SwapColors,
     /// For the selected board
     SetResult(GameResult),
 
@@ -126,6 +130,7 @@ impl Menu {
                     Command::PublishRound,
                     Command::CloseRound,
                 ],
+                &[Command::SwapPlayers, Command::SwapColors],
                 &[
                     Command::SetResult(GameResult::Played(GameOutcome::WhiteWin)),
                     Command::SetResult(GameResult::Played(GameOutcome::Draw)),
@@ -177,6 +182,8 @@ impl Command {
             Command::DiscardRound => "Deshacer emparejamiento",
             Command::PublishRound => "Publicar emparejamiento...",
             Command::CloseRound => "Cerrar ronda",
+            Command::SwapPlayers => "Intercambiar jugadores...",
+            Command::SwapColors => "Cambiar los colores de la mesa",
             Command::SetResult(result) => match result {
                 GameResult::Played(GameOutcome::WhiteWin) => "Ganan blancas",
                 GameResult::Played(GameOutcome::Draw) => "Tablas",

@@ -24,12 +24,13 @@ VARIABLES
     rounds,         \* the status of each round
     opponents,      \* the opponent of each player in each round, or 0
     byes,           \* the bye of each player in each round
+    changed,        \* if the arbiter changed the pairing of each round by hand
     results         \* the result of each player in each round
 
-vars == <<status, participants, requests, rounds, opponents, byes, results>>
+vars == <<status, participants, requests, rounds, opponents, byes, changed, results>>
 
-setup == <<requests, rounds, opponents, byes, results>>
-games == <<opponents, byes>>
+setup == <<requests, rounds, opponents, byes, changed, results>>
+games == <<opponents, byes, changed>>
 
 -----------------------------------------------------------------------------
 
@@ -48,6 +49,7 @@ Init ==
     /\ rounds = [r \in Rounds |-> "None"]
     /\ opponents = [r \in Rounds |-> [p \in Players |-> 0]]
     /\ byes = [r \in Rounds |-> [p \in Players |-> "None"]]
+    /\ changed = [r \in Rounds |-> FALSE]
     /\ results = [r \in Rounds |-> [p \in Players |-> "None"]]
 
 -----------------------------------------------------------------------------
@@ -125,9 +127,10 @@ CancelBye(p, r) ==
 
 Available(r) == {p \in Registered : participants[p] = "Active" /\ requests[r][p] = "None"}
 
-\* The opponent of each player in every legal pairing. The one who gets the
-\* pairing-allocated bye is alone and has 0, like those who do not play.
-LegalPairings(r) ==
+\* The opponent of each player in every pairing, respecting the rules or not. The
+\* one who gets the pairing-allocated bye is alone and has 0, like those who do
+\* not play.
+Pairings(r) ==
     {pairing \in [Players -> Players \cup {0}] :
         LET alone == {p \in Available(r) : pairing[p] = 0} IN
         /\ \A p \in Players \ Available(r) : pairing[p] = 0
@@ -135,9 +138,12 @@ LegalPairings(r) ==
             /\ pairing[p] # p
             /\ pairing[p] \in Available(r)
             /\ pairing[pairing[p]] = p
-            /\ ~HaveMet(p, pairing[p])
-        /\ Cardinality(alone) = Cardinality(Available(r)) % 2
-        /\ \A p \in alone : ~HadAllocatedBye(p)}
+        /\ Cardinality(alone) = Cardinality(Available(r)) % 2}
+
+LegalPairings(r) ==
+    {pairing \in Pairings(r) :
+        \A p \in Available(r) :
+            IF pairing[p] = 0 THEN ~HadAllocatedBye(p) ELSE ~HaveMet(p, pairing[p])}
 
 ByeOf(p, r, opponent) ==
     CASE p \notin Registered -> "None"
@@ -146,31 +152,60 @@ ByeOf(p, r, opponent) ==
       [] opponent = 0 -> "Allocated"
       [] OTHER -> "None"
 
-Pair ==
+AddRound(pairings, byHand) ==
     /\ status = "InProgress"
     /\ NextRound \in Rounds
     /\ LastRound > 0 => rounds[LastRound] = "Completed"
     /\ Available(NextRound) # {}
-    /\ \E pairing \in LegalPairings(NextRound) :
+    /\ \E pairing \in pairings :
         /\ opponents' = [opponents EXCEPT ![NextRound] = pairing]
         /\ byes' = [byes EXCEPT ![NextRound] =
                 [p \in Players |-> ByeOf(p, NextRound, pairing[p])]]
     /\ rounds' = [rounds EXCEPT ![NextRound] = "Paired"]
+    /\ changed' = [changed EXCEPT ![NextRound] = byHand]
     /\ UNCHANGED <<status, participants, requests, results>>
 
-Discard ==
+Pair == NextRound \in Rounds /\ AddRound(LegalPairings(NextRound), FALSE)
+
+\* The rules may leave no legal pairing, and then the arbiter decides
+PairByHand == NextRound \in Rounds /\ AddRound(Pairings(NextRound), TRUE)
+
+HasDraft ==
     /\ status = "InProgress"
     /\ LastRound > 0
     /\ rounds[LastRound] = "Paired"
+
+HasPlace(p) == opponents[LastRound][p] # 0 \/ byes[LastRound][p] = "Allocated"
+
+\* Each one takes the place of the other
+SwapPlayers(p, q) ==
+    /\ HasDraft
+    /\ HasPlace(p) /\ HasPlace(q)
+    /\ LET Other(x) == CASE x = p -> q [] x = q -> p [] OTHER -> x IN
+        /\ opponents' = [opponents EXCEPT ![LastRound] =
+                [x \in Players |-> Other(opponents[LastRound][Other(x)])]]
+        /\ byes' = [byes EXCEPT ![LastRound] =
+                [x \in Players |-> byes[LastRound][Other(x)]]]
+    /\ changed' = [changed EXCEPT ![LastRound] = TRUE]
+    /\ UNCHANGED <<status, participants, requests, rounds, results>>
+
+\* On the board of that player. The colors are not in this specification
+SwapColors(p) ==
+    /\ HasDraft
+    /\ opponents[LastRound][p] # 0
+    /\ changed' = [changed EXCEPT ![LastRound] = TRUE]
+    /\ UNCHANGED <<status, participants, requests, rounds, opponents, byes, results>>
+
+Discard ==
+    /\ HasDraft
     /\ rounds' = [rounds EXCEPT ![LastRound] = "None"]
     /\ opponents' = [opponents EXCEPT ![LastRound] = [p \in Players |-> 0]]
     /\ byes' = [byes EXCEPT ![LastRound] = [p \in Players |-> "None"]]
+    /\ changed' = [changed EXCEPT ![LastRound] = FALSE]
     /\ UNCHANGED <<status, participants, requests, results>>
 
 Publish ==
-    /\ status = "InProgress"
-    /\ LastRound > 0
-    /\ rounds[LastRound] = "Paired"
+    /\ HasDraft
     /\ rounds' = [rounds EXCEPT ![LastRound] = "Published"]
     /\ UNCHANGED <<status, participants, requests, games, results>>
 
@@ -207,6 +242,9 @@ Next ==
         RequestBye(p, r, kind)
     \/ \E p \in PlayersWithRequests, r \in Rounds : CancelBye(p, r)
     \/ Pair
+    \/ PairByHand
+    \/ \E p \in Players : \E q \in (p + 1)..NumberOfPlayers : SwapPlayers(p, q)
+    \/ \E p \in Players : SwapColors(p)
     \/ Discard
     \/ Publish
     \/ \E r \in Rounds, p \in Players : SetResult(r, p)
@@ -224,16 +262,19 @@ TypeOK ==
     /\ rounds \in [Rounds -> {"None", "Paired", "Published", "InProgress", "Completed"}]
     /\ opponents \in [Rounds -> [Players -> Players \cup {0}]]
     /\ byes \in [Rounds -> [Players -> {"None", "Allocated", "Half", "Zero"}]]
+    /\ changed \in [Rounds -> BOOLEAN]
     /\ results \in [Rounds -> [Players -> {"None", "Win", "Loss"}]]
 
-\* C.04.1, two participants do not play against each other more than once
+\* C.04.1, two participants do not play against each other more than once, unless
+\* the arbiter decides it
 NobodyMeetsTwice ==
     \A r, s \in Rounds, p \in Players :
-        r # s /\ opponents[r][p] # 0 => opponents[r][p] # opponents[s][p]
+        r < s /\ ~changed[s] /\ opponents[s][p] # 0 => opponents[r][p] # opponents[s][p]
 
-\* C.04.1, nobody gets the pairing-allocated bye twice
+\* C.04.1, nobody gets the pairing-allocated bye twice, with the same exception
 OneAllocatedBye ==
-    \A p \in Players : Cardinality({r \in Rounds : byes[r][p] = "Allocated"}) <= 1
+    \A r, s \in Rounds, p \in Players :
+        r < s /\ ~changed[s] /\ byes[s][p] = "Allocated" => byes[r][p] # "Allocated"
 
 \* The two players of a board agree, and nobody plays and has a bye at once
 RoundsAreConsistent ==
@@ -268,7 +309,9 @@ HalfPointByesAreLimited ==
 PublishedPairingsAreFinal ==
     [][\A r \in Rounds :
         rounds[r] \notin {"None", "Paired"} =>
-            opponents'[r] = opponents[r] /\ byes'[r] = byes[r]]_vars
+            /\ opponents'[r] = opponents[r]
+            /\ byes'[r] = byes[r]
+            /\ changed'[r] = changed[r]]_vars
 
 CompletedRoundsStayCompleted ==
     [][\A r \in Rounds : rounds[r] = "Completed" => rounds'[r] = "Completed"]_vars

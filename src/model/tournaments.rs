@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::common::date::Date;
-use crate::engine::pairing::{self, PairingError};
+use crate::engine::pairing::{self, PairedRound, PairingError};
 use crate::model::participants::{Participant, ParticipantId, ParticipantStatus};
 use crate::model::players::Player;
 use crate::model::rounds::{
@@ -174,6 +174,8 @@ pub enum TournamentError {
     UnknownParticipant,
     UnknownRound,
     UnknownBoard,
+    /// The participant does not play that round
+    NotPaired,
     /// The previous round is still open
     RoundNotCompleted,
     NoRoundsLeft,
@@ -199,6 +201,7 @@ impl fmt::Display for TournamentError {
             TournamentError::UnknownParticipant => write!(f, "the participant does not exist"),
             TournamentError::UnknownRound => write!(f, "the round does not exist"),
             TournamentError::UnknownBoard => write!(f, "the board does not exist"),
+            TournamentError::NotPaired => write!(f, "the participant does not play that round"),
             TournamentError::RoundNotCompleted => write!(f, "the previous round is still open"),
             TournamentError::NoRoundsLeft => write!(f, "all the rounds have been paired"),
             TournamentError::MissingResults(boards) => {
@@ -523,6 +526,20 @@ impl Tournament {
 impl Tournament {
     /// Creates the next round as a draft that the arbiter can review.
     pub fn pair_next_round(&mut self) -> Result<&Round, TournamentError> {
+        self.add_round(pairing::pair_round, false)
+    }
+
+    /// Creates the next round without looking at the rules, for the arbiter to arrange it. It is
+    /// for when they leave no legal pairing.
+    pub fn pair_next_round_by_hand(&mut self) -> Result<&Round, TournamentError> {
+        self.add_round(pairing::pair_neighbors, true)
+    }
+
+    fn add_round(
+        &mut self,
+        pair: fn(&Tournament, &[ParticipantId]) -> Result<PairedRound, PairingError>,
+        changed_by_hand: bool,
+    ) -> Result<&Round, TournamentError> {
         self.require_status(TournamentStatus::InProgress)?;
         if self
             .rounds
@@ -554,7 +571,7 @@ impl Tournament {
         if number == 1 && self.config.acceleration == Some(AccelerationSystem::Baku) {
             self.last_accelerated = pairing::last_accelerated_participant(self);
         }
-        let paired = pairing::pair_round(self, &available)?;
+        let paired = pair(self, &available)?;
         if let Some(participant) = paired.bye {
             byes.push(ByeAssignment {
                 participant,
@@ -567,8 +584,44 @@ impl Tournament {
             status: RoundStatus::Paired,
             pairings: paired.pairings,
             byes,
+            changed_by_hand,
         });
         Ok(&self.rounds[self.rounds.len() - 1])
+    }
+
+    /// Each one takes the place of the other in the draft, with its color or its bye. Those who
+    /// asked for a bye do not have a place to change.
+    pub fn swap_players(
+        &mut self,
+        first: ParticipantId,
+        second: ParticipantId,
+    ) -> Result<(), TournamentError> {
+        let round = self.require_last_round(&[RoundStatus::Paired])?;
+        let mut places: Vec<&mut ParticipantId> = Vec::new();
+        for pairing in &mut round.pairings {
+            places.extend([&mut pairing.white, &mut pairing.black]);
+        }
+        for bye in &mut round.byes {
+            if bye.kind == ByeKind::PairingAllocated {
+                places.push(&mut bye.participant);
+            }
+        }
+        places.retain(|place| **place == first || **place == second);
+        let [one, other] = &mut places[..] else {
+            return Err(TournamentError::NotPaired);
+        };
+        std::mem::swap(*one, *other);
+        round.changed_by_hand = true;
+        Ok(())
+    }
+
+    pub fn swap_colors(&mut self, board: BoardNumber) -> Result<(), TournamentError> {
+        let round = self.require_last_round(&[RoundStatus::Paired])?;
+        let pairing = round.pairings.iter_mut().find(|p| p.board == board);
+        let pairing = pairing.ok_or(TournamentError::UnknownBoard)?;
+        std::mem::swap(&mut pairing.white, &mut pairing.black);
+        round.changed_by_hand = true;
+        Ok(())
     }
 
     /// Throws away a pairing that has not been published yet.
@@ -675,6 +728,7 @@ impl Tournament {
             status,
             pairings,
             byes,
+            changed_by_hand: false, // the file does not say it
         });
         let is_last = self.rounds.len() == usize::from(self.config.number_of_rounds);
         if is_last && status == RoundStatus::Completed {

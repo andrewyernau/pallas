@@ -18,7 +18,7 @@ use common::{test_config, test_player};
 use pallas::common::date::Date;
 use pallas::model::participants::{Participant, ParticipantId, ParticipantStatus};
 use pallas::model::players::PlayerId;
-use pallas::model::rounds::{ByeKind, Color, GameOutcome, GameResult};
+use pallas::model::rounds::{ByeKind, Color, GameOutcome, GameResult, Round};
 use pallas::model::tournaments::*;
 
 /// The only player who asks for byes, like PlayersWithRequests in the models
@@ -133,6 +133,9 @@ fn accepted_actions(tournament: &Tournament, model: &Model) -> Vec<(String, Tour
     attempt("Start".to_string(), &|t| t.start(Color::White));
     attempt("Archive".to_string(), &|t| t.archive());
     attempt("Pair".to_string(), &|t| t.pair_next_round().map(|_| ()));
+    attempt("PairByHand".to_string(), &|t| {
+        t.pair_next_round_by_hand().map(|_| ())
+    });
     attempt("Discard".to_string(), &|t| t.discard_draft_round());
     attempt("Publish".to_string(), &|t| t.publish_round());
     attempt("Complete".to_string(), &|t| t.complete_round());
@@ -147,6 +150,16 @@ fn accepted_actions(tournament: &Tournament, model: &Model) -> Vec<(String, Tour
         attempt(format!("Leave({player})"), &|t| t.withdraw(id));
         attempt(format!("Leave({player})"), &|t| t.disqualify(id));
         attempt(format!("Reinstate({player})"), &|t| t.reinstate(id));
+        attempt(format!("SwapColors({player})"), &|t| {
+            let round = t.rounds().last();
+            t.swap_colors(round.map_or(0, |round| board_of(round, id)))
+        });
+        for other in player + 1..=model.players {
+            let other_id = participant_id(tournament, other);
+            attempt(format!("SwapPlayers({player},{other})"), &|t| {
+                t.swap_players(id, other_id)
+            });
+        }
         for round in 1..=model.rounds {
             attempt(format!("SetResult({round},{player})"), &|t| {
                 set_winner(t, round, id)
@@ -184,6 +197,13 @@ fn find_participant(tournament: &Tournament, player: u32) -> Option<&Participant
         .find(|p| p.player_id == PlayerId(player))
 }
 
+/// A board that does not exist if the player has none
+fn board_of(round: &Round, player: ParticipantId) -> u16 {
+    let mut pairings = round.pairings.iter();
+    let pairing = pairings.find(|p| p.white == player || p.black == player);
+    pairing.map_or(0, |pairing| pairing.board)
+}
+
 fn set_winner(tournament: &mut Tournament, round: u8, winner: ParticipantId) -> Outcome {
     let pairing = tournament
         .rounds()
@@ -216,6 +236,7 @@ fn state_of(tournament: &Tournament, model: &Model) -> String {
     let mut rounds = Vec::new();
     let mut opponents = Vec::new();
     let mut byes = Vec::new();
+    let mut changed = Vec::new();
     let mut results = Vec::new();
     for number in 1..=model.rounds {
         let round = tournament.rounds().iter().find(|r| r.number == number);
@@ -223,6 +244,9 @@ fn state_of(tournament: &Tournament, model: &Model) -> String {
             Some(round) => text(&format!("{:?}", round.status)),
             None => text("None"),
         });
+
+        let is_changed = round.is_some_and(|round| round.changed_by_hand);
+        changed.push(is_changed.to_string().to_uppercase());
 
         let mut round_requests = Vec::new();
         let mut round_opponents = Vec::new();
@@ -271,6 +295,7 @@ fn state_of(tournament: &Tournament, model: &Model) -> String {
     // In alphabetical order, like Graph::parse leaves them
     [
         format!("byes={}", tuple(&byes)),
+        format!("changed={}", tuple(&changed)),
         format!("opponents={}", tuple(&opponents)),
         format!("participants={}", tuple(&participants)),
         format!("requests={}", tuple(&requests)),

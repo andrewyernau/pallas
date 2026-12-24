@@ -8,6 +8,7 @@ pub mod player_form;
 pub mod round;
 pub mod standings;
 pub mod start_form;
+pub mod swap_form;
 pub mod theme;
 pub mod tournament_form;
 pub mod tournament_list;
