@@ -1,5 +1,6 @@
 //! Controls shared by the whole window, so that the same thing always looks the same.
 
+use std::borrow::Cow;
 use std::fmt;
 
 use iced::widget::{
@@ -144,13 +145,16 @@ fn vertical_line<'a, M: 'a>() -> Element<'a, M> {
 }
 
 pub struct Column {
-    pub title: &'static str,
+    pub title: Cow<'static, str>,
     pub width: Length,
 }
 
 impl Column {
     pub const fn new(title: &'static str, width: Length) -> Self {
-        Column { title, width }
+        Column {
+            title: Cow::Borrowed(title),
+            width,
+        }
     }
 }
 

@@ -8,7 +8,8 @@ use common::{started_tournament, test_config};
 use lopdf::Document;
 use pallas::export::{Listing, players, round, standings, write_pdf};
 use pallas::model::rounds::{Color, GameOutcome, GameResult};
-use pallas::model::tournaments::{TieBreak, Tournament};
+use pallas::model::tie_breaks::{Cut, Forfeits, TieBreak};
+use pallas::model::tournaments::Tournament;
 
 fn export(tournament: &Tournament, listing: &Listing) -> Document {
     let directory = tempfile::tempdir().unwrap();
@@ -29,10 +30,10 @@ fn large_tournament() -> Tournament {
     let ratings: Vec<u16> = (0..101).map(|player| 2600 - 10 * player).collect();
     let mut config = test_config(5);
     config.tie_breaks = vec![
-        TieBreak::BuchholzCut1,
-        TieBreak::Buchholz,
-        TieBreak::SonnebornBerger,
-        TieBreak::AverageRatingOpponents,
+        TieBreak::Buchholz(Cut::Lowest, Forfeits::AsUnplayed),
+        TieBreak::Buchholz(Cut::None, Forfeits::AsUnplayed),
+        TieBreak::SonnebornBerger(Cut::None, Forfeits::AsUnplayed),
+        TieBreak::AverageRatingOpponents(Cut::None),
     ];
     let mut tournament = started_tournament(config, &ratings, Color::White);
     for number in 1..=2 {
@@ -67,7 +68,7 @@ fn every_page_has_the_header_and_nobody_is_missing() {
         for &page in &pages {
             let text = document.extract_text(&[page]).unwrap();
             assert!(text.contains(&listing.title), "{text}");
-            assert!(text.contains(listing.columns[0]), "{text}");
+            assert!(text.contains(&listing.columns[0]), "{text}");
             assert!(text.contains(&format!("Página {page} de {}", pages.len())));
         }
         let text = document.extract_text(&pages).unwrap();

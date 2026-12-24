@@ -8,7 +8,7 @@ Pallas is young and FIDE has not endorsed it. Until it does, check with your fed
 
 ## The rules it follows
 
-The rounds are paired with the FIDE (Dutch) system in force since February 2026 (C.04.3), with the Baku acceleration as an option (C.04.7). The standings can use most of the individual tie-breaks of C.07, and the engine also calculates the rating changes of B.02, although there is no screen for them yet.
+The rounds are paired with the FIDE (Dutch) system in force since February 2026 (C.04.3), with the Baku acceleration as an option (C.04.7). The standings can use all the individual tie-breaks of C.07, and the engine also calculates the rating changes of B.02, although there is no screen for them yet.
 
 The interface is in Spanish for now. Round robins, team tournaments and the report for FIDE are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
 

@@ -12,7 +12,7 @@ pub struct Listing {
     /// Short name, for the sheet of the workbook
     pub name: String,
     pub title: String,
-    pub columns: Vec<&'static str>,
+    pub columns: Vec<String>,
     pub rows: Vec<Vec<Cell>>,
 }
 
@@ -52,7 +52,7 @@ pub fn players(tournament: &Tournament) -> Listing {
     Listing {
         name: "Jugadores".to_string(),
         title: "Lista de jugadores".to_string(),
-        columns: vec![
+        columns: titles(&[
             "N.º",
             "Título",
             "Nombre",
@@ -60,7 +60,7 @@ pub fn players(tournament: &Tournament) -> Listing {
             "K",
             "Federación",
             "ID FIDE",
-        ],
+        ]),
         rows: tournament.participants().iter().map(row).collect(),
     }
 }
@@ -95,7 +95,7 @@ pub fn round(tournament: &Tournament, round: &Round) -> Listing {
             round.number,
             tournament.config().number_of_rounds
         ),
-        columns: vec![
+        columns: titles(&[
             "Mesa",
             "N.º",
             "Blancas",
@@ -106,7 +106,7 @@ pub fn round(tournament: &Tournament, round: &Round) -> Listing {
             "N.º",
             "Negras",
             "Elo",
-        ],
+        ]),
         rows,
     }
 }
@@ -148,8 +148,8 @@ fn player_cells(tournament: &Tournament, round: &Round, id: ParticipantId) -> [C
 
 pub fn standings(tournament: &Tournament) -> Listing {
     let tie_breaks = &tournament.config().tie_breaks;
-    let mut columns = vec!["Puesto", "N.º", "Título", "Nombre", "Fed.", "Elo", "Puntos"];
-    columns.extend(tie_breaks.iter().map(|tie_break| tie_break.acronym()));
+    let mut columns = titles(&["Puesto", "N.º", "Título", "Nombre", "Fed.", "Elo", "Puntos"]);
+    columns.extend(tie_breaks.iter().map(|tie_break| tie_break.code()));
 
     let mut rows = Vec::new();
     for standing in standings::standings(tournament, tie_breaks) {
@@ -176,6 +176,10 @@ pub fn standings(tournament: &Tournament) -> Listing {
         columns,
         rows,
     }
+}
+
+fn titles(titles: &[&str]) -> Vec<String> {
+    titles.iter().map(|title| title.to_string()).collect()
 }
 
 fn text(value: &str) -> Cell {

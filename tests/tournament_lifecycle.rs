@@ -6,6 +6,7 @@ use pallas::database::Database;
 use pallas::model::participants::ParticipantId;
 use pallas::model::players::Title;
 use pallas::model::rounds::{ByeKind, Color, GameOutcome, GameResult, RoundStatus};
+use pallas::model::tie_breaks::{Cut, TieBreak};
 use pallas::model::tournaments::*;
 
 const WHITE_WINS: GameResult = GameResult::Played(GameOutcome::WhiteWin);
@@ -59,7 +60,7 @@ fn goes_from_draft_to_archived() {
 fn validation_reports_every_problem() {
     let mut config = test_config(3);
     config.rating = RatingConfig::FideRated;
-    config.tie_breaks = vec![TieBreak::AverageRatingOpponents];
+    config.tie_breaks = vec![TieBreak::AverageRatingOpponents(Cut::None)];
     config.scoring = ScoringSystem {
         win: 6,
         draw: 2,

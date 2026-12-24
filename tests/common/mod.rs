@@ -5,6 +5,7 @@ use pallas::common::date::Date;
 use pallas::model::participants::ParticipantId;
 use pallas::model::players::{ListedRating, Player, PlayerId, Rating};
 use pallas::model::rounds::{ByeKind, Color, GameOutcome, GameResult};
+use pallas::model::tie_breaks::{Cut, Forfeits, TieBreak};
 use pallas::model::tournaments::*;
 
 /// One cell of the crosstable, for instance `  12 w 1`
@@ -103,7 +104,10 @@ pub fn test_config(rounds: usize) -> TournamentConfig {
         number_of_rounds: rounds as u8,
         pairing_system: PairingSystem::FideDutch,
         scoring: ScoringSystem::CLASSIC,
-        tie_breaks: vec![TieBreak::BuchholzCut1, TieBreak::Buchholz],
+        tie_breaks: vec![
+            TieBreak::Buchholz(Cut::Lowest, Forfeits::AsUnplayed),
+            TieBreak::Buchholz(Cut::None, Forfeits::AsUnplayed),
+        ],
         rating: RatingConfig::NotRated,
         bye_policy: ByePolicy {
             pairing_allocated: 2,

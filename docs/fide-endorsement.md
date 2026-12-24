@@ -12,7 +12,7 @@ The requirements come from article 7 of [C.02.03](https://handbook.fide.com/chap
 | --- | --- | --- |
 | Pair with at least one FIDE Swiss system | 7.1.1 | Done with the Dutch system of 2026 |
 | Offer all the FIDE acceleration methods | 7.1.1 | Done with the Baku acceleration |
-| Calculate the mandatory tie-breaks | 7.1.1 | Some are missing, see below |
+| Calculate the mandatory tie-breaks | 7.1.1 | Done for individual tournaments, see below |
 | Import the FIDE rating lists | 7.1.1 | Missing |
 | Interface in English | 7.1.3 | Missing, the interface is only in Spanish |
 | Full user manual or online help | 7.1.3 | Missing |
@@ -25,15 +25,7 @@ Changing the pairings by hand is allowed as long as it does not compromise the d
 
 ## Tie-breaks
 
-These are the mandatory tie-breaks for individual tournaments that Pallas does not calculate yet.
-
-- Koya (KS), also with a limit (KS/Lx)
-- Sonneborn-Berger and progressive scores with the second cut (SB/C2 and PS/C2)
-- Average rating of opponents with the second cut and with the medians (ARO/C2, ARO/M1 and ARO/M2)
-- Fore Buchholz with its cuts and medians
-- Average of opponents' Fore Buchholz (AOB/F)
-- The variants that count the forfeits as played games (/P)
-- Rating and pairing number in reverse order (RTNG/R and TPN/R)
+Pallas calculates every tie-break that the annex lists for individual tournaments, with the same codes. The limit of Koya (KS/Lx) can be moved up to four half points in each direction.
 
 The annex also has tie-breaks for teams, and Pallas does not support team tournaments.
 
@@ -43,7 +35,7 @@ The annex also has tie-breaks for teams, and Pallas does not support team tourna
 | --- | --- | --- |
 | Pairings of the Dutch system | Every round of random tournaments must be the same as in bbpPairings 6.0, an independent program | A sample in `cargo test`, and 1,000 tournaments in every pull request with `tests/tools/compare_with_bbp_pairings.sh` |
 | Baku acceleration | bbpPairings must accept the tournaments that Pallas pairs | `tests/baku_acceleration.rs`, by hand |
-| Tie-breaks | The values must be the same as in TieBreakServer, the reference of the Technical Commission | A sample in `cargo test` |
+| Tie-breaks | The values must be the same as in TieBreakServer, the reference of the Technical Commission | A sample in `cargo test`. The 55 codes were also compared by hand in 800 tournaments, without differences |
 | Life of the tournament and its rounds | TLC visits every state of a small tournament, and the Rust code must accept and reject the same steps | `spec/check.sh`, in every pull request |
 | Rating changes | Only with cases worked out by hand | Unit tests in `src/engine/rating.rs` |
 

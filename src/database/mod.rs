@@ -12,7 +12,7 @@ use crate::model::players::{ListedRating, Player, PlayerId, Rating, Title};
 use crate::model::tournaments::{Tournament, TournamentId};
 
 /// Number of the current table layout. Increase it and add a step in `prepare` to change it.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const FIRST_SCHEMA: &str = "
     CREATE TABLE players (
@@ -99,10 +99,41 @@ impl Database {
         }
         if version < 1 {
             connection.execute_batch(&format!(
-                "BEGIN; {FIRST_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
+                "BEGIN; {FIRST_SCHEMA} PRAGMA user_version = 1; COMMIT;"
             ))?;
         }
-        Ok(Database { connection })
+        let mut database = Database { connection };
+        if version < 2 {
+            database.save_tie_breaks_as_codes()?;
+        }
+        Ok(database)
+    }
+
+    /// Step to version 2. The tie-breaks had names of our own before.
+    fn save_tie_breaks_as_codes(&mut self) -> Result<(), DatabaseError> {
+        let transaction = self.connection.transaction()?;
+        let documents: Vec<(u32, String)> = transaction
+            .prepare("SELECT id, document FROM tournaments")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        for (id, text) in documents {
+            let mut document: serde_json::Value = serde_json::from_str(&text)?;
+            if let Some(tie_breaks) = document["config"]["tie_breaks"].as_array_mut() {
+                for tie_break in tie_breaks {
+                    let code = tie_break.as_str().and_then(code_of_old_name);
+                    if let Some(code) = code {
+                        *tie_break = code.into();
+                    }
+                }
+            }
+            transaction.execute(
+                "UPDATE tournaments SET document = ?2 WHERE id = ?1",
+                params![id, document.to_string()],
+            )?;
+        }
+        transaction.pragma_update(None, "user_version", 2)?;
+        transaction.commit()?;
+        Ok(())
     }
 
     pub fn next_player_id(&self) -> Result<PlayerId, DatabaseError> {
@@ -203,6 +234,40 @@ impl Database {
     }
 }
 
+/// How version 1 saved the tie-breaks
+fn code_of_old_name(name: &str) -> Option<&'static str> {
+    let code = match name {
+        "Buchholz" => "BH",
+        "BuchholzCut1" => "BH/C1",
+        "BuchholzCut2" => "BH/C2",
+        "BuchholzMedian1" => "BH/M1",
+        "BuchholzMedian2" => "BH/M2",
+        "ForeBuchholz" => "FB",
+        "AverageOpponentsBuchholz" => "AOB",
+        "SonnebornBerger" => "SB",
+        "SonnebornBergerCut1" => "SB/C1",
+        "DirectEncounter" => "DE",
+        "NumberOfWins" => "WIN",
+        "GamesWon" => "WON",
+        "GamesWithBlack" => "BPG",
+        "GamesWonWithBlack" => "BWG",
+        "ProgressiveScores" => "PS",
+        "ProgressiveScoresCut1" => "PS/C1",
+        "RoundsElectedToPlay" => "REP",
+        "StandardPoints" => "STD",
+        "PairingNumber" => "TPN",
+        "AverageRatingOpponents" => "ARO",
+        "AverageRatingOpponentsCut1" => "ARO/C1",
+        "TournamentPerformance" => "TPR",
+        "PerfectPerformance" => "PTP",
+        "AveragePerformanceOpponents" => "APRO",
+        "AveragePerfectPerformanceOpponents" => "APPO",
+        "Rating" => "RTNG",
+        _ => return None,
+    };
+    Some(code)
+}
+
 fn read_player(row: &Row) -> rusqlite::Result<Player> {
     let listed_rating = |rating_column: &str, k_column: &str| -> rusqlite::Result<_> {
         let rating: Option<u16> = row.get(rating_column)?;
@@ -225,4 +290,38 @@ fn read_player(row: &Row) -> rusqlite::Result<Player> {
         rapid_rating: listed_rating("rapid_rating", "rapid_k")?,
         blitz_rating: listed_rating("blitz_rating", "blitz_k")?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_a_file_of_version_1() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("pallas.db");
+        let connection = Connection::open(&file).unwrap();
+        connection.execute_batch(FIRST_SCHEMA).unwrap();
+        connection.pragma_update(None, "user_version", 1).unwrap();
+        connection
+            .execute(
+                "INSERT INTO tournaments VALUES (1, ?1)",
+                [include_str!("../../tests/fixtures/tournament_v1.json")],
+            )
+            .unwrap();
+        drop(connection);
+
+        // The second time there is nothing left to change
+        for _ in 0..2 {
+            let database = Database::open(&file).unwrap();
+            let tournament = &database.tournaments().unwrap()[0];
+            let codes: Vec<String> = tournament
+                .config()
+                .tie_breaks
+                .iter()
+                .map(|tie_break| tie_break.code())
+                .collect();
+            assert_eq!(codes, ["BH/C1", "BH", "DE", "WIN"]);
+        }
+    }
 }
