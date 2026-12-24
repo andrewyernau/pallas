@@ -24,7 +24,10 @@ pub fn view<'a, M: Clone + 'a>(
         Column::new("Puntos", Fixed(60.0)),
     ];
     for tie_break in &tournament.config().tie_breaks {
-        columns.push(Column::new(tie_break.acronym(), Fixed(62.0)));
+        columns.push(Column {
+            title: tie_break.code().into(),
+            width: Fixed(70.0),
+        });
     }
 
     let rows = standings.iter().filter_map(|standing| {

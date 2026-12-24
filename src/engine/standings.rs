@@ -4,7 +4,8 @@ use std::cmp::Ordering;
 
 use super::tie_breaks::{Crosstable, direct_encounter};
 use crate::model::participants::ParticipantId;
-use crate::model::tournaments::{HalfPoints, TieBreak, Tournament};
+use crate::model::tie_breaks::{Order, TieBreak};
+use crate::model::tournaments::{HalfPoints, Tournament};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Standing {
@@ -42,8 +43,8 @@ pub fn standings(tournament: &Tournament, tie_breaks: &[TieBreak]) -> Vec<Standi
     for &tie_break in tie_breaks {
         let mut next_groups = Vec::new();
         for group in groups {
-            let values = if tie_break == TieBreak::DirectEncounter {
-                direct_encounter(&crosstable, &group)
+            let values = if let TieBreak::DirectEncounter(forfeits) = tie_break {
+                direct_encounter(&crosstable, &group, forfeits)
             } else {
                 group
                     .iter()
@@ -77,7 +78,9 @@ pub fn standings(tournament: &Tournament, tie_breaks: &[TieBreak]) -> Vec<Standi
 fn best_first(tie_break: TieBreak, a: f64, b: f64) -> Ordering {
     let lowest_is_best = matches!(
         tie_break,
-        TieBreak::DirectEncounter | TieBreak::PairingNumber
+        TieBreak::DirectEncounter(_)
+            | TieBreak::PairingNumber(Order::Usual)
+            | TieBreak::Rating(Order::Reversed)
     );
     if lowest_is_best {
         a.total_cmp(&b)

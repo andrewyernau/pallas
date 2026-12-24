@@ -185,7 +185,7 @@ struct Table {
 
 impl Table {
     fn new(listing: &Listing, fonts: &Fonts) -> Self {
-        let header: Vec<String> = listing.columns.iter().map(|c| c.to_string()).collect();
+        let header = listing.columns.clone();
         let rows: Vec<Vec<String>> = listing
             .rows
             .iter()
@@ -194,7 +194,7 @@ impl Table {
         let is_name: Vec<bool> = listing
             .columns
             .iter()
-            .map(|column| NAME_COLUMNS.contains(column))
+            .map(|column| NAME_COLUMNS.contains(&column.as_str()))
             .collect();
 
         // What each column needs for its longest text
@@ -296,7 +296,7 @@ mod tests {
         let mut listing = Listing {
             name: String::new(),
             title: String::new(),
-            columns: vec!["Nombre", "Elo"],
+            columns: vec!["Nombre".to_string(), "Elo".to_string()],
             rows: Vec::new(),
         };
         let fonts = Fonts {
@@ -305,7 +305,8 @@ mod tests {
         };
         assert_eq!(Table::new(&listing, &fonts).page_width, SHORT_SIDE);
 
-        listing.columns.extend(["Rendimiento"; 9]);
+        let wide = std::iter::repeat_n("Rendimiento".to_string(), 9);
+        listing.columns.extend(wide);
         let table = Table::new(&listing, &fonts);
         assert_eq!(table.page_width, LONG_SIDE);
         let width: f32 = table.widths.iter().sum();

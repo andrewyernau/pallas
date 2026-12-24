@@ -6,9 +6,10 @@ use iced::{Center, Element, Fill};
 use super::components::{Choice, check, choice_list, dialog, field, input, push_button, scroll};
 use super::{labels, theme};
 use crate::common::date::Date;
+use crate::model::tie_breaks::{Cut, Forfeits, TieBreak};
 use crate::model::tournaments::{
     AccelerationSystem, ByePolicy, GameCategory, Location, PairingSystem, RatingConfig,
-    ScoringSystem, TieBreak, TimeControl, Tournament, TournamentConfig,
+    ScoringSystem, TimeControl, Tournament, TournamentConfig,
 };
 
 /// Three points for a win and one for a draw, counted in half points
@@ -113,9 +114,9 @@ impl TournamentForm {
             is_accelerated: false,
             half_point_byes: "1".to_string(),
             tie_breaks: vec![
-                TieBreak::BuchholzCut1,
-                TieBreak::Buchholz,
-                TieBreak::DirectEncounter,
+                TieBreak::Buchholz(Cut::Lowest, Forfeits::AsUnplayed),
+                TieBreak::Buchholz(Cut::None, Forfeits::AsUnplayed),
+                TieBreak::DirectEncounter(Forfeits::AsUnplayed),
                 TieBreak::NumberOfWins,
             ],
             selected_tie_break: None,
@@ -385,7 +386,9 @@ impl TournamentForm {
                 Input::HalfPointByes,
                 &self.half_point_byes
             ),
-            field("Desempates", self.view_tie_breaks(), None),
+            // Below the label, because the names are long
+            text("Desempates"),
+            self.view_tie_breaks(),
             check(
                 "Aceleración Baku",
                 self.is_accelerated,
@@ -464,7 +467,7 @@ impl TournamentForm {
         ]
         .spacing(6);
 
-        let available: Vec<Choice<TieBreak>> = TieBreak::ALL
+        let available: Vec<Choice<TieBreak>> = TieBreak::all()
             .into_iter()
             .filter(|tie_break| !self.tie_breaks.contains(tie_break))
             .map(|tie_break| Choice::new(tie_break, labels::tie_break(tie_break)))

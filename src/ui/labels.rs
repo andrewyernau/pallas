@@ -4,8 +4,9 @@ use crate::common::date::Date;
 use crate::engine::pairing::PairingError;
 use crate::model::participants::Participant;
 use crate::model::rounds::{ByeKind, GameOutcome, GameResult};
+use crate::model::tie_breaks::{Cut, Forfeits, Order, TieBreak};
 use crate::model::tournaments::{
-    ByePolicy, GameCategory, HalfPoints, TieBreak, Tournament, TournamentError, TournamentStatus,
+    ByePolicy, GameCategory, HalfPoints, Tournament, TournamentError, TournamentStatus,
     ValidationProblem,
 };
 
@@ -47,34 +48,85 @@ pub fn participant_name(participant: &Participant) -> String {
     full_name(&participant.last_name, &participant.first_name)
 }
 
-pub fn tie_break(tie_break: TieBreak) -> &'static str {
-    match tie_break {
-        TieBreak::Buchholz => "Buchholz",
-        TieBreak::BuchholzCut1 => "Buchholz sin el peor",
-        TieBreak::BuchholzCut2 => "Buchholz sin los dos peores",
-        TieBreak::BuchholzMedian1 => "Buchholz mediano",
-        TieBreak::BuchholzMedian2 => "Buchholz mediano 2",
-        TieBreak::ForeBuchholz => "Buchholz previo a la última ronda",
-        TieBreak::AverageOpponentsBuchholz => "Media del Buchholz de los rivales",
-        TieBreak::SonnebornBerger => "Sonneborn-Berger",
-        TieBreak::SonnebornBergerCut1 => "Sonneborn-Berger sin el peor",
-        TieBreak::DirectEncounter => "Encuentro directo",
-        TieBreak::NumberOfWins => "Número de victorias",
-        TieBreak::GamesWon => "Victorias en el tablero",
-        TieBreak::GamesWithBlack => "Partidas con negras",
-        TieBreak::GamesWonWithBlack => "Victorias con negras",
-        TieBreak::ProgressiveScores => "Progresivo",
-        TieBreak::ProgressiveScoresCut1 => "Progresivo sin la primera ronda",
-        TieBreak::RoundsElectedToPlay => "Rondas que eligió jugar",
-        TieBreak::StandardPoints => "Puntos estándar",
-        TieBreak::PairingNumber => "Número de emparejamiento",
-        TieBreak::AverageRatingOpponents => "Elo medio de los rivales",
-        TieBreak::AverageRatingOpponentsCut1 => "Elo medio de los rivales sin el peor",
-        TieBreak::TournamentPerformance => "Rendimiento (TPR)",
-        TieBreak::PerfectPerformance => "Rendimiento perfecto (PTP)",
-        TieBreak::AveragePerformanceOpponents => "Rendimiento medio de los rivales",
-        TieBreak::AveragePerfectPerformanceOpponents => "Rendimiento perfecto medio de los rivales",
-        TieBreak::Rating => "Elo",
+/// The code goes first, because it is how the regulations name them. The names are short to fit
+/// in one line of the form.
+pub fn tie_break(tie_break: TieBreak) -> String {
+    let name = match tie_break {
+        TieBreak::Buchholz(cut, forfeits) => {
+            format!("Buchholz{}{}", cut_name(cut), forfeits_name(forfeits))
+        }
+        TieBreak::ForeBuchholz(cut, forfeits) => {
+            format!("Fore Buchholz{}{}", cut_name(cut), forfeits_name(forfeits))
+        }
+        TieBreak::AverageOpponentsBuchholz => "Media del Buchholz de los rivales".to_string(),
+        TieBreak::AverageOpponentsForeBuchholz => {
+            "Media del Fore Buchholz de los rivales".to_string()
+        }
+        TieBreak::SonnebornBerger(cut, forfeits) => {
+            format!(
+                "Sonneborn-Berger{}{}",
+                cut_name(cut),
+                forfeits_name(forfeits)
+            )
+        }
+        TieBreak::Koya(0) => "Koya".to_string(),
+        TieBreak::Koya(limit) => {
+            let direction = if limit > 0 { "más" } else { "menos" };
+            let change = points(HalfPoints::from(limit.unsigned_abs()));
+            format!("Koya, límite {change} {direction}")
+        }
+        TieBreak::DirectEncounter(forfeits) => {
+            format!("Encuentro directo{}", forfeits_name(forfeits))
+        }
+        TieBreak::NumberOfWins => "Número de victorias".to_string(),
+        TieBreak::GamesWon => "Victorias en el tablero".to_string(),
+        TieBreak::GamesWithBlack => "Partidas con negras".to_string(),
+        TieBreak::GamesWonWithBlack => "Victorias con negras".to_string(),
+        TieBreak::ProgressiveScores(cut) => match cut.lowest() {
+            0 => "Progresivo".to_string(),
+            1 => "Progresivo sin la primera ronda".to_string(),
+            _ => "Progresivo sin las dos primeras rondas".to_string(),
+        },
+        TieBreak::RoundsElectedToPlay => "Rondas que eligió jugar".to_string(),
+        TieBreak::StandardPoints => "Puntos estándar".to_string(),
+        TieBreak::PairingNumber(order) => {
+            format!("Número de emparejamiento{}", order_name(order))
+        }
+        TieBreak::AverageRatingOpponents(cut) => {
+            format!("Elo medio de los rivales{}", cut_name(cut))
+        }
+        TieBreak::TournamentPerformance => "Rendimiento".to_string(),
+        TieBreak::PerfectPerformance => "Rendimiento perfecto".to_string(),
+        TieBreak::AveragePerformanceOpponents => "Rendimiento medio de los rivales".to_string(),
+        TieBreak::AveragePerfectPerformanceOpponents => {
+            "Rendimiento perfecto medio de los rivales".to_string()
+        }
+        TieBreak::Rating(order) => format!("Elo{}", order_name(order)),
+    };
+    format!("{} - {name}", tie_break.code())
+}
+
+fn cut_name(cut: Cut) -> &'static str {
+    match cut {
+        Cut::None => "",
+        Cut::Lowest => " sin el peor",
+        Cut::LowestTwo => " sin dos peores",
+        Cut::Median => " sin los extremos",
+        Cut::MedianTwo => " sin dos extremos",
+    }
+}
+
+fn forfeits_name(forfeits: Forfeits) -> &'static str {
+    match forfeits {
+        Forfeits::AsUnplayed => "",
+        Forfeits::AsPlayed => ", incomp.",
+    }
+}
+
+fn order_name(order: Order) -> &'static str {
+    match order {
+        Order::Usual => "",
+        Order::Reversed => " al revés",
     }
 }
 

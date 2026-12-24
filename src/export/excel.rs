@@ -33,12 +33,12 @@ fn write_sheet(
     sheet.set_name(&listing.name)?;
     for (column, title) in listing.columns.iter().enumerate() {
         let column = column as u16;
-        if NAME_COLUMNS.contains(title) {
-            sheet.write_with_format(HEADER_ROW, column, *title, &header)?;
+        if NAME_COLUMNS.contains(&title.as_str()) {
+            sheet.write_with_format(HEADER_ROW, column, title, &header)?;
         } else {
             sheet.set_column_format(column, &centered)?;
             let centered_header = header.clone().set_align(FormatAlign::Center);
-            sheet.write_with_format(HEADER_ROW, column, *title, &centered_header)?;
+            sheet.write_with_format(HEADER_ROW, column, title, &centered_header)?;
         }
     }
     for (index, row) in listing.rows.iter().enumerate() {

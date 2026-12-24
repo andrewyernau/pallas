@@ -6,7 +6,8 @@ use super::history::{Outcome, RecordKind, RoundRecord, history};
 use super::rating::{difference_for_score, half_points, scoring_probability};
 use crate::model::participants::ParticipantId;
 use crate::model::rounds::Color;
-use crate::model::tournaments::{HalfPoints, ScoringSystem, TieBreak, Tournament};
+use crate::model::tie_breaks::{Cut, Forfeits, TieBreak};
+use crate::model::tournaments::{HalfPoints, ScoringSystem, Tournament};
 
 /// Results of everybody. Players are handled by their position in the list of participants.
 #[derive(Clone)]
@@ -77,21 +78,25 @@ impl Crosstable {
 
     pub fn value(&self, tie_break: TieBreak, player: usize) -> f64 {
         match tie_break {
-            TieBreak::Buchholz => self.buchholz(player, 0, 0),
-            TieBreak::BuchholzCut1 => self.buchholz(player, 1, 0),
-            TieBreak::BuchholzCut2 => self.buchholz(player, 2, 0),
-            TieBreak::BuchholzMedian1 => self.buchholz(player, 1, 1),
-            TieBreak::BuchholzMedian2 => self.buchholz(player, 2, 2),
-            TieBreak::ForeBuchholz => self.with_last_round_drawn().buchholz(player, 0, 0),
-            TieBreak::AverageOpponentsBuchholz => {
-                self.average_of_opponents(player, |opponent| self.buchholz(opponent, 0, 0))
+            TieBreak::Buchholz(cut, forfeits) => self.buchholz(player, cut, forfeits),
+            TieBreak::ForeBuchholz(cut, forfeits) => {
+                self.with_last_round_drawn().buchholz(player, cut, forfeits)
             }
-            TieBreak::SonnebornBerger => {
-                self.sonneborn_berger(player).iter().map(|c| c.value).sum()
+            TieBreak::AverageOpponentsBuchholz => self.average_of_opponents(player, |opponent| {
+                self.buchholz(opponent, Cut::None, Forfeits::AsUnplayed)
+            }),
+            TieBreak::AverageOpponentsForeBuchholz => {
+                let fore = self.with_last_round_drawn();
+                self.average_of_opponents(player, |opponent| {
+                    fore.buchholz(opponent, Cut::None, Forfeits::AsUnplayed)
+                })
             }
-            TieBreak::SonnebornBergerCut1 => self.sonneborn_berger_cut1(player),
+            TieBreak::SonnebornBerger(cut, forfeits) => {
+                self.sonneborn_berger(player, cut, forfeits)
+            }
+            TieBreak::Koya(limit) => self.koya(player, limit),
             // It depends on who is tied, so `direct_encounter` computes it
-            TieBreak::DirectEncounter => 0.0,
+            TieBreak::DirectEncounter(_) => 0.0,
             // 7.1 to 7.4
             TieBreak::NumberOfWins => self.count(player, |r| r.points == self.scoring.win),
             TieBreak::GamesWon => self.count(player, is_win_over_the_board),
@@ -101,13 +106,14 @@ impl Crosstable {
             TieBreak::GamesWonWithBlack => self.count(player, |r| {
                 is_win_over_the_board(r) && r.played_color() == Some(Color::Black)
             }),
-            TieBreak::ProgressiveScores => self.progressive_scores(player).iter().sum(),
-            TieBreak::ProgressiveScoresCut1 => self.progressive_scores(player).iter().skip(1).sum(),
+            TieBreak::ProgressiveScores(cut) => {
+                let scores = self.progressive_scores(player);
+                scores.iter().skip(cut.lowest()).sum()
+            }
             TieBreak::RoundsElectedToPlay => self.count(player, |r| !is_voluntary_absence(r)), // 7.6
             TieBreak::StandardPoints => self.standard_points(player),
-            TieBreak::PairingNumber => (player + 1) as f64, // participants are sorted by it
-            TieBreak::AverageRatingOpponents => self.average_rating(player, 0),
-            TieBreak::AverageRatingOpponentsCut1 => self.average_rating(player, 1),
+            TieBreak::PairingNumber(_) => (player + 1) as f64, // participants are sorted by it
+            TieBreak::AverageRatingOpponents(cut) => self.average_rating(player, cut),
             TieBreak::TournamentPerformance => self.tournament_performance(player),
             TieBreak::PerfectPerformance => self.perfect_performance(player),
             TieBreak::AveragePerformanceOpponents => round_half_up(
@@ -116,7 +122,7 @@ impl Crosstable {
             TieBreak::AveragePerfectPerformanceOpponents => round_half_up(
                 self.average_of_opponents(player, |opponent| self.perfect_performance(opponent)),
             ),
-            TieBreak::Rating => self.ratings[player].map_or(0.0, f64::from),
+            TieBreak::Rating(_) => self.ratings[player].map_or(0.0, f64::from),
         }
     }
 
@@ -139,6 +145,22 @@ impl Crosstable {
             scores.push(to_points(score));
         }
         scores
+    }
+
+    /// 9.2 Points against the opponents who reached half of the points, or the moved limit.
+    /// Forfeits count too.
+    fn koya(&self, player: usize, limit: i8) -> f64 {
+        let rounds = self.records[player].len() as i32;
+        let needed = i32::from(self.scoring.win) * rounds / 2 + i32::from(limit);
+        let points: HalfPoints = self.records[player]
+            .iter()
+            .filter(|record| {
+                self.opponent(record)
+                    .is_some_and(|opponent| i32::from(self.points(opponent)) >= needed)
+            })
+            .map(|record| record.points)
+            .sum();
+        to_points(points)
     }
 
     /// 7.7 One point for scoring more than the opponent and half for scoring the same. Without a
@@ -186,12 +208,12 @@ impl Crosstable {
 
     /// Score of the opponent in that round. In an unplayed round it is a dummy with the same
     /// score as the player, up to a limit (16.4).
-    fn opponent_score(&self, player: usize, record: &RoundRecord) -> f64 {
+    fn opponent_score(&self, player: usize, record: &RoundRecord, forfeits: Forfeits) -> f64 {
         let scheduled = self
             .opponent(record)
             .map(|opponent| self.adjusted_score(opponent));
         let score = match scheduled {
-            Some(score) if record.was_played() => score,
+            Some(score) if record.was_played() || forfeits == Forfeits::AsPlayed => score,
             Some(score) => score.min(self.points(player)),
             None => {
                 let rounds = self.records[player].len() as HalfPoints;
@@ -201,66 +223,44 @@ impl Crosstable {
         to_points(score)
     }
 
-    /// 8.1 The modifiers remove the lowest and the highest values (article 14).
-    fn buchholz(&self, player: usize, lowest_cuts: usize, highest_cuts: usize) -> f64 {
-        let mut contributions: Vec<Contribution> = self.records[player]
+    /// 8.1 Sum of the scores of the opponents
+    fn buchholz(&self, player: usize, cut: Cut, forfeits: Forfeits) -> f64 {
+        let contributions = self.records[player]
             .iter()
             .map(|record| {
-                let score = self.opponent_score(player, record);
-                Contribution {
-                    opponent_score: score,
-                    value: score,
-                    is_voluntary_absence: is_voluntary_absence(record),
-                }
+                let score = self.opponent_score(player, record, forfeits);
+                self.contribution(record, forfeits, score, score)
             })
             .collect();
-        contributions.sort_by(|a, b| a.value.total_cmp(&b.value));
-
-        for _ in 0..lowest_cuts.min(contributions.len()) {
-            // The rounds the player chose not to play are the first to be cut (16.5)
-            let cut = contributions
-                .iter()
-                .position(|c| c.is_voluntary_absence)
-                .unwrap_or(0);
-            contributions.remove(cut);
-        }
-        contributions.truncate(contributions.len().saturating_sub(highest_cuts));
-        contributions.iter().map(|c| c.value).sum()
+        sum_after_cuts(contributions, cut)
     }
 
     /// 9.1 Score of each opponent multiplied by the points scored against them
-    fn sonneborn_berger(&self, player: usize) -> Vec<Contribution> {
-        self.records[player]
+    fn sonneborn_berger(&self, player: usize, cut: Cut, forfeits: Forfeits) -> f64 {
+        let contributions = self.records[player]
             .iter()
             .map(|record| {
-                let opponent_score = self.opponent_score(player, record);
-                Contribution {
-                    opponent_score,
-                    value: opponent_score * to_points(record.points),
-                    is_voluntary_absence: is_voluntary_absence(record),
-                }
+                let score = self.opponent_score(player, record, forfeits);
+                self.contribution(record, forfeits, score, score * to_points(record.points))
             })
-            .collect()
+            .collect();
+        sum_after_cuts(contributions, cut)
     }
 
-    /// 14.1.1 The cut goes to the opponent with the lowest score, not to the lowest product.
-    fn sonneborn_berger_cut1(&self, player: usize) -> f64 {
-        let contributions = self.sonneborn_berger(player);
-        let lowest_opponent = contributions.iter().min_by(|a, b| {
-            a.opponent_score
-                .total_cmp(&b.opponent_score)
-                .then(a.value.total_cmp(&b.value))
-        });
-        let lowest_absence = contributions
-            .iter()
-            .filter(|c| c.is_voluntary_absence)
-            .min_by(|a, b| a.value.total_cmp(&b.value));
-
-        let total: f64 = contributions.iter().map(|c| c.value).sum();
-        let least_significant = lowest_opponent.map_or(0.0, |c| c.value);
-        // 16.5.1 With voluntary absences, the higher of the two is cut
-        let cut = lowest_absence.map_or(least_significant, |c| c.value.max(least_significant));
-        total - cut
+    fn contribution(
+        &self,
+        record: &RoundRecord,
+        forfeits: Forfeits,
+        opponent_score: f64,
+        value: f64,
+    ) -> Contribution {
+        // A forfeited game that counts as played is not an absence
+        let counts_as_played = record.opponent.is_some() && forfeits == Forfeits::AsPlayed;
+        Contribution {
+            opponent_score,
+            value,
+            is_voluntary_absence: is_voluntary_absence(record) && !counts_as_played,
+        }
     }
 
     /// 8.3 As if every game of the last round had ended in a draw
@@ -292,12 +292,13 @@ impl Crosstable {
     }
 
     /// 10.1
-    fn average_rating(&self, player: usize, lowest_cuts: usize) -> f64 {
+    fn average_rating(&self, player: usize, cut: Cut) -> f64 {
         let mut ratings = self.opponent_ratings(player);
         ratings.sort();
+        ratings.truncate(ratings.len().saturating_sub(cut.highest()));
         let kept: Vec<f64> = ratings
             .into_iter()
-            .skip(lowest_cuts)
+            .skip(cut.lowest())
             .map(f64::from)
             .collect();
         round_half_up(average(&kept))
@@ -321,7 +322,7 @@ impl Crosstable {
             return 0.0;
         }
         let score = self.half_points_over_the_board(player);
-        self.average_rating(player, 0) + f64::from(difference_for_score(score, games))
+        self.average_rating(player, Cut::None) + f64::from(difference_for_score(score, games))
     }
 
     /// 10.3 The lowest rating whose expected score reaches the real one
@@ -349,44 +350,48 @@ impl Crosstable {
 
 /// Position of each tied player after looking only at the games among them (article 6). The best
 /// is 1, and those who remain tied get the same position.
-pub fn direct_encounter(crosstable: &Crosstable, tied: &[usize]) -> Vec<f64> {
+pub fn direct_encounter(crosstable: &Crosstable, tied: &[usize], forfeits: Forfeits) -> Vec<f64> {
     let mut positions = HashMap::new();
-    rank_by_encounters(crosstable, tied, 1, &mut positions);
+    rank_by_encounters(crosstable, tied, forfeits, 1, &mut positions);
     tied.iter().map(|player| positions[player] as f64).collect()
 }
 
 fn rank_by_encounters(
     crosstable: &Crosstable,
     group: &[usize],
+    forfeits: Forfeits,
     first_position: usize,
     positions: &mut HashMap<usize, usize>,
 ) {
     // Lowest and highest score of each player against the rest of the group. They are the same
     // when all the games were played (6.1).
     let scoring = crosstable.scoring;
-    let mut scores: Vec<(usize, HalfPoints, HalfPoints)> = group
+    let mut scores: Vec<(usize, f64, f64)> = group
         .iter()
         .map(|&player| {
-            let games: Vec<HalfPoints> = crosstable.records[player]
-                .iter()
-                .filter(|record| record.was_played())
-                .filter(|record| {
-                    crosstable
-                        .opponent(record)
-                        .is_some_and(|o| group.contains(&o))
-                })
-                .map(|record| record.points)
-                .collect();
-            let score: HalfPoints = games.iter().sum();
-            let missing = (group.len() - 1 - games.len()) as HalfPoints;
+            // Two players can be paired again after a forfeit. When forfeits count as played,
+            // they have more than one result and the average is used (6.1.2)
+            let mut results: HashMap<usize, Vec<f64>> = HashMap::new();
+            for record in &crosstable.records[player] {
+                let counts = record.was_played() || forfeits == Forfeits::AsPlayed;
+                if let Some(opponent) = crosstable.opponent(record)
+                    && counts
+                    && group.contains(&opponent)
+                {
+                    let points = to_points(record.points);
+                    results.entry(opponent).or_default().push(points);
+                }
+            }
+            let score: f64 = results.values().map(|points| average(points)).sum();
+            let missing = (group.len() - 1 - results.len()) as f64;
             (
                 player,
-                score + missing * scoring.loss,
-                score + missing * scoring.win,
+                score + missing * to_points(scoring.loss),
+                score + missing * to_points(scoring.win),
             )
         })
         .collect();
-    scores.sort_by_key(|&(_, lowest, _)| std::cmp::Reverse(lowest));
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
     let everybody_met = scores.iter().all(|&(_, lowest, highest)| lowest == highest);
 
     if everybody_met {
@@ -398,7 +403,7 @@ fn rank_by_encounters(
         if subgroups.len() > 1 {
             let mut position = first_position;
             for subgroup in subgroups {
-                rank_by_encounters(crosstable, &subgroup, position, positions);
+                rank_by_encounters(crosstable, &subgroup, forfeits, position, positions);
                 position += subgroup.len();
             }
             return;
@@ -425,7 +430,13 @@ fn rank_by_encounters(
                 .iter()
                 .map(|&(player, _, _)| player)
                 .collect();
-            rank_by_encounters(crosstable, &rest, first_position + decided, positions);
+            rank_by_encounters(
+                crosstable,
+                &rest,
+                forfeits,
+                first_position + decided,
+                positions,
+            );
             return;
         }
     }
@@ -433,6 +444,28 @@ fn rank_by_encounters(
     for &player in group {
         positions.insert(player, first_position);
     }
+}
+
+/// The modifiers leave out the opponents with the lowest and the highest scores (article 14).
+fn sum_after_cuts(mut contributions: Vec<Contribution>, cut: Cut) -> f64 {
+    contributions.sort_by(|a, b| {
+        let by_opponent = a.opponent_score.total_cmp(&b.opponent_score);
+        by_opponent.then(a.value.total_cmp(&b.value))
+    });
+    for _ in 0..cut.lowest().min(contributions.len()) {
+        // 16.5.1 With voluntary absences, the lowest of them is cut unless the least significant
+        // value is higher
+        let lowest_absence = (0..contributions.len())
+            .filter(|&index| contributions[index].is_voluntary_absence)
+            .min_by(|&a, &b| contributions[a].value.total_cmp(&contributions[b].value));
+        let position = match lowest_absence {
+            Some(absence) if contributions[absence].value >= contributions[0].value => absence,
+            _ => 0,
+        };
+        contributions.remove(position);
+    }
+    contributions.truncate(contributions.len().saturating_sub(cut.highest()));
+    contributions.iter().map(|c| c.value).sum()
 }
 
 /// Rounds where the participant was not available to play (16.1.2)

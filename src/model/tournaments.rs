@@ -9,6 +9,7 @@ use crate::model::players::Player;
 use crate::model::rounds::{
     BoardNumber, ByeAssignment, ByeKind, Color, GameResult, Round, RoundNumber, RoundStatus,
 };
+use crate::model::tie_breaks::TieBreak;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TournamentId(pub u32);
@@ -107,114 +108,6 @@ impl ScoringSystem {
         draw: 1,
         loss: 0,
     };
-}
-
-/// Tie-breaks for individual Swiss tournaments (C.07, article 5). The comment is the FIDE acronym.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TieBreak {
-    Buchholz,                           // BH
-    BuchholzCut1,                       // BH-C1
-    BuchholzCut2,                       // BH-C2
-    BuchholzMedian1,                    // BH-M1
-    BuchholzMedian2,                    // BH-M2
-    ForeBuchholz,                       // FB
-    AverageOpponentsBuchholz,           // AOB
-    SonnebornBerger,                    // SB
-    SonnebornBergerCut1,                // SB-C1
-    DirectEncounter,                    // DE
-    NumberOfWins,                       // WIN, forfeit wins and byes included
-    GamesWon,                           // WON, only over the board
-    GamesWithBlack,                     // BPG
-    GamesWonWithBlack,                  // BWG
-    ProgressiveScores,                  // PS
-    ProgressiveScoresCut1,              // PS-C1
-    RoundsElectedToPlay,                // REP
-    StandardPoints,                     // STD
-    PairingNumber,                      // TPN
-    AverageRatingOpponents,             // ARO
-    AverageRatingOpponentsCut1,         // ARO-C1
-    TournamentPerformance,              // TPR
-    PerfectPerformance,                 // PTP
-    AveragePerformanceOpponents,        // APRO
-    AveragePerfectPerformanceOpponents, // APPO
-    Rating,                             // RTNG
-}
-
-impl TieBreak {
-    pub const ALL: [TieBreak; 26] = [
-        TieBreak::Buchholz,
-        TieBreak::BuchholzCut1,
-        TieBreak::BuchholzCut2,
-        TieBreak::BuchholzMedian1,
-        TieBreak::BuchholzMedian2,
-        TieBreak::ForeBuchholz,
-        TieBreak::AverageOpponentsBuchholz,
-        TieBreak::SonnebornBerger,
-        TieBreak::SonnebornBergerCut1,
-        TieBreak::DirectEncounter,
-        TieBreak::NumberOfWins,
-        TieBreak::GamesWon,
-        TieBreak::GamesWithBlack,
-        TieBreak::GamesWonWithBlack,
-        TieBreak::ProgressiveScores,
-        TieBreak::ProgressiveScoresCut1,
-        TieBreak::RoundsElectedToPlay,
-        TieBreak::StandardPoints,
-        TieBreak::PairingNumber,
-        TieBreak::AverageRatingOpponents,
-        TieBreak::AverageRatingOpponentsCut1,
-        TieBreak::TournamentPerformance,
-        TieBreak::PerfectPerformance,
-        TieBreak::AveragePerformanceOpponents,
-        TieBreak::AveragePerfectPerformanceOpponents,
-        TieBreak::Rating,
-    ];
-
-    /// Short name used by FIDE
-    pub fn acronym(self) -> &'static str {
-        match self {
-            TieBreak::Buchholz => "BH",
-            TieBreak::BuchholzCut1 => "BH-C1",
-            TieBreak::BuchholzCut2 => "BH-C2",
-            TieBreak::BuchholzMedian1 => "BH-M1",
-            TieBreak::BuchholzMedian2 => "BH-M2",
-            TieBreak::ForeBuchholz => "FB",
-            TieBreak::AverageOpponentsBuchholz => "AOB",
-            TieBreak::SonnebornBerger => "SB",
-            TieBreak::SonnebornBergerCut1 => "SB-C1",
-            TieBreak::DirectEncounter => "DE",
-            TieBreak::NumberOfWins => "WIN",
-            TieBreak::GamesWon => "WON",
-            TieBreak::GamesWithBlack => "BPG",
-            TieBreak::GamesWonWithBlack => "BWG",
-            TieBreak::ProgressiveScores => "PS",
-            TieBreak::ProgressiveScoresCut1 => "PS-C1",
-            TieBreak::RoundsElectedToPlay => "REP",
-            TieBreak::StandardPoints => "STD",
-            TieBreak::PairingNumber => "TPN",
-            TieBreak::AverageRatingOpponents => "ARO",
-            TieBreak::AverageRatingOpponentsCut1 => "ARO-C1",
-            TieBreak::TournamentPerformance => "TPR",
-            TieBreak::PerfectPerformance => "PTP",
-            TieBreak::AveragePerformanceOpponents => "APRO",
-            TieBreak::AveragePerfectPerformanceOpponents => "APPO",
-            TieBreak::Rating => "RTNG",
-        }
-    }
-
-    /// These must not be used when there are unrated players (C.07, article 10)
-    pub fn needs_ratings(self) -> bool {
-        matches!(
-            self,
-            TieBreak::AverageRatingOpponents
-                | TieBreak::AverageRatingOpponentsCut1
-                | TieBreak::TournamentPerformance
-                | TieBreak::PerfectPerformance
-                | TieBreak::AveragePerformanceOpponents
-                | TieBreak::AveragePerfectPerformanceOpponents
-                | TieBreak::Rating
-        )
-    }
 }
 
 /// Rating uses 1 / half / 0, whatever the ScoringSystem really is
