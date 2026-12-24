@@ -64,13 +64,33 @@ pub fn history(tournament: &Tournament, participant: ParticipantId) -> Vec<Round
         .collect()
 }
 
+/// The history without the games that do not count in the standings, which are those of whoever
+/// left a round robin too early (C.05, 6.6). They are like rounds without playing.
+pub fn counted_history(tournament: &Tournament, participant: ParticipantId) -> Vec<RoundRecord> {
+    let mut records = history(tournament, participant);
+    for record in &mut records {
+        let counts = tournament.counts_in_standings(participant)
+            && record
+                .opponent
+                .is_none_or(|opponent| tournament.counts_in_standings(opponent));
+        if !counts {
+            *record = RoundRecord {
+                kind: RecordKind::ZeroPointBye,
+                opponent: None,
+                points: 0,
+            };
+        }
+    }
+    records
+}
+
 /// Points after the first `rounds` rounds.
 pub fn points_after(
     tournament: &Tournament,
     participant: ParticipantId,
     rounds: usize,
 ) -> HalfPoints {
-    history(tournament, participant)
+    counted_history(tournament, participant)
         .iter()
         .take(rounds)
         .map(|record| record.points)

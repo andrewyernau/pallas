@@ -13,7 +13,7 @@ use crate::database::{Database, DatabaseError, RatingList};
 use crate::engine::pairing::{PairingError, broken_rules};
 use crate::engine::standings::{Standing, standings};
 use crate::export::{self, Listing};
-use crate::model::participants::{Participant, ParticipantStatus};
+use crate::model::participants::{Participant, ParticipantId, ParticipantStatus};
 use crate::model::players::{Player, PlayerId};
 use crate::model::rounds::{
     BoardNumber, ByeKind, Color, GameOutcome, GameResult, Round, RoundNumber, RoundStatus,
@@ -201,6 +201,9 @@ impl App {
                     }
                     start_form::Message::ColorChosen(color) => color,
                     start_form::Message::Draw => draw_color(),
+                    start_form::Message::DrawNumbers => return self.draw_numbers_and_start(),
+                    // They already have them, and the tables decide the colors
+                    start_form::Message::NumbersByRating => Color::White,
                 };
                 return self.start(color);
             }
@@ -376,7 +379,7 @@ impl App {
 
             Command::EditReport => status != TournamentStatus::Archived,
 
-            Command::AddPlayer => is_draft || is_in_progress,
+            Command::AddPlayer => is_draft || (is_in_progress && !self.is_round_robin()),
             Command::EditPlayer => {
                 status != TournamentStatus::Archived && self.selected_participant().is_some()
             }
@@ -397,7 +400,9 @@ impl App {
             }
             Command::SwapPlayers | Command::SwapColors => {
                 let shown_status = self.shown_round().map(|round| round.status);
-                shown_status == Some(RoundStatus::Paired) && self.selected_board.is_some()
+                shown_status == Some(RoundStatus::Paired)
+                    && self.selected_board.is_some()
+                    && !self.is_round_robin()
             }
             Command::CloseRound => matches!(
                 last_round,
@@ -631,6 +636,11 @@ impl App {
         scroll_to_row(pending)
     }
 
+    fn is_round_robin(&self) -> bool {
+        let tournament = self.tournament.as_ref();
+        tournament.is_some_and(|tournament| tournament.config().pairing_system.is_round_robin())
+    }
+
     fn shown_round(&self) -> Option<&Round> {
         let View::Round(number) = self.view else {
             return None;
@@ -811,6 +821,16 @@ impl App {
             self.form = None;
         }
         Ok(())
+    }
+
+    fn draw_numbers_and_start(&mut self) -> Result<Task<Message>, DatabaseError> {
+        self.change(|tournament| {
+            let participants = tournament.participants().iter();
+            let mut order: Vec<ParticipantId> = participants.map(|p| p.id).collect();
+            order.sort_by_cached_key(|_| random_number());
+            tournament.set_pairing_order(&order)
+        })?;
+        self.start(Color::White)
     }
 
     /// Starts the tournament and pairs the first round. If it cannot be paired, it does not start.
@@ -1133,7 +1153,10 @@ impl App {
             }
             (Some(Form::Report(form)), _) => Some(form.view().map(Message::ReportForm)),
             (Some(Form::Swap(form)), _) => Some(form.view().map(Message::SwapForm)),
-            (Some(Form::Start), _) => Some(start_form::view().map(Message::StartForm)),
+            (Some(Form::Start), _) => {
+                let is_round_robin = self.is_round_robin();
+                Some(start_form::view(is_round_robin).map(Message::StartForm))
+            }
             _ => None,
         };
         stack![window, form, self.notice.as_ref().map(view_notice)].into()
@@ -1153,6 +1176,13 @@ impl App {
 
 /// If the command about the next round or the withdrawal makes sense for the participant.
 fn can_change(tournament: &Tournament, participant: &Participant, command: Command) -> bool {
+    let is_about_byes = matches!(
+        command,
+        Command::GiveHalfPointBye | Command::MarkAbsent | Command::MarkPresent
+    );
+    if is_about_byes && tournament.config().pairing_system.is_round_robin() {
+        return false;
+    }
     let is_active = participant.status == ParticipantStatus::Active;
     let requested = tournament
         .next_round()
@@ -1227,11 +1257,16 @@ fn choose_file_to_open(
 
 /// Drawing of lots. The standard library starts each hasher with random keys.
 fn draw_color() -> Color {
-    if RandomState::new().build_hasher().finish().is_multiple_of(2) {
+    if random_number().is_multiple_of(2) {
         Color::White
     } else {
         Color::Black
     }
+}
+
+/// The standard library makes a different random hasher each time.
+fn random_number() -> u64 {
+    RandomState::new().build_hasher().finish()
 }
 
 fn view_notice(notice: &Notice) -> Element<'_, Message> {

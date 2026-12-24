@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use super::{DUTCH, DUTCH_WITH_BAKU};
+use super::{DOUBLE_ROUND_ROBIN, DUTCH, DUTCH_WITH_BAKU, ROUND_ROBIN};
 use crate::common::date::Date;
 use crate::engine::pairing::virtual_points;
 use crate::engine::standings::{Standing, standings};
@@ -10,7 +10,7 @@ use crate::model::rounds::{
     ByeKind, Color, GameOutcome, GameResult, Round, RoundNumber, RoundStatus,
 };
 use crate::model::tournaments::{
-    HalfPoints, ScoringSystem, TimeControl, Tournament, TournamentStatus,
+    HalfPoints, PairingSystem, ScoringSystem, TimeControl, Tournament, TournamentStatus,
 };
 
 /// The whole tournament with what is known now. Rounds without all their results are written
@@ -26,18 +26,20 @@ pub fn write(tournament: &Tournament) -> String {
         format!("052 {}", date(tournament.end_date())),
         format!("062 {}", tournament.participants().len()),
         format!("072 {}", rated_players(tournament)),
-        "092 Individual Swiss system".to_string(),
+        format!("092 {}", description(config.pairing_system)),
         format!("102 {}", one_line(&report.chief_arbiter)),
     ];
     let deputies = report.deputy_arbiters.iter();
     lines.extend(deputies.map(|name| format!("112 {}", one_line(name))));
     lines.extend(round_dates(&report.round_dates));
     lines.push(format!("142 {}", config.number_of_rounds));
-    // Before that, the lots have not been drawn
-    if !matches!(
+    // Before that, the lots have not been drawn. In a round robin the tables decide the colors
+    let is_round_robin = config.pairing_system.is_round_robin();
+    let is_drawn = !matches!(
         tournament.status(),
         TournamentStatus::Draft | TournamentStatus::Ready
-    ) {
+    );
+    if is_drawn && !is_round_robin {
         let color = match tournament.initial_color() {
             Color::White => "W",
             Color::Black => "B",
@@ -46,9 +48,11 @@ pub fn write(tournament: &Tournament) -> String {
     }
     lines.extend(scoring(tournament));
     lines.push(format!("182 Pallas {}", env!("CARGO_PKG_VERSION")));
-    let system = match config.acceleration {
-        Some(_) => DUTCH_WITH_BAKU,
-        None => DUTCH,
+    let system = match (config.pairing_system, config.acceleration) {
+        (PairingSystem::FideDutch, None) => DUTCH,
+        (PairingSystem::FideDutch, Some(_)) => DUTCH_WITH_BAKU,
+        (PairingSystem::RoundRobin, _) => ROUND_ROBIN,
+        (PairingSystem::DoubleRoundRobin, _) => DOUBLE_ROUND_ROBIN,
     };
     lines.push(format!("192 {system}"));
     if !config.tie_breaks.is_empty() {
@@ -58,7 +62,9 @@ pub fn write(tournament: &Tournament) -> String {
     lines.push(format!("222 {}", time_control(config.time_control)));
     lines.extend(players(tournament));
     lines.extend(virtual_points_lines(tournament));
-    lines.extend(byes_of_next_rounds(tournament));
+    if !is_round_robin {
+        lines.extend(byes_of_next_rounds(tournament));
+    }
 
     let mut text = String::new();
     for line in lines {
@@ -66,6 +72,14 @@ pub fn write(tournament: &Tournament) -> String {
         text.push_str("\r\n");
     }
     text
+}
+
+fn description(system: PairingSystem) -> &'static str {
+    match system {
+        PairingSystem::FideDutch => "Individual Swiss system",
+        PairingSystem::RoundRobin => "Individual round robin",
+        PairingSystem::DoubleRoundRobin => "Individual double round robin",
+    }
 }
 
 fn rated_players(tournament: &Tournament) -> usize {

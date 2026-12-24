@@ -1,0 +1,19 @@
+012 Random tournament 3
+022
+032
+042 2026/02/01
+052 2026/02/01
+062 5
+072 5
+092 Individual round robin
+102
+142 5
+182 Pallas 0.3.0
+192 BERGER_ROUNDROBIN
+202 DE,WIN,SB,KS
+222 5400+30
+001    1      Player0004, Random                2044                             3.0    1  0000 - Z     2 w 1     3 b -     4 w 1     5 b 1
+001    2      Player0005, Random                1928                             2.0    3     5 w 1     1 b 0  0000 - Z     3 w -     4 b 1
+001    3      Player0003, Random                1791                             2.5    2     4 w =     5 b 1     1 w -     2 b +  0000 - Z
+001    4      Player0001, Random                1591                             1.5    4     3 b =  0000 - Z     5 w +     1 b 0     2 w 0
+001    5      Player0002, Random                1585                             0.0    5     2 b 0     3 w 0     4 b -  0000 - Z     1 w 0

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::history::{Outcome, RecordKind, RoundRecord, history};
+use super::history::{Outcome, RecordKind, RoundRecord, counted_history};
 use super::rating::{difference_for_score, half_points, scoring_probability};
 use crate::model::participants::ParticipantId;
 use crate::model::rounds::Color;
@@ -12,6 +12,9 @@ use crate::model::tournaments::{HalfPoints, ScoringSystem, Tournament};
 /// Results of everybody. Players are handled by their position in the list of participants.
 #[derive(Clone)]
 pub struct Crosstable {
+    /// The forfeits of a round robin are like any other game, except in the tie-breaks about
+    /// ratings and about the own games (15.2)
+    is_round_robin: bool,
     scoring: ScoringSystem,
     /// None = unrated
     ratings: Vec<Option<i32>>,
@@ -32,6 +35,7 @@ impl Crosstable {
     pub fn new(tournament: &Tournament) -> Self {
         let participants = tournament.participants();
         Crosstable {
+            is_round_robin: tournament.config().pairing_system.is_round_robin(),
             scoring: tournament.config().scoring,
             ratings: participants
                 .iter()
@@ -39,7 +43,7 @@ impl Crosstable {
                 .collect(),
             records: participants
                 .iter()
-                .map(|p| history(tournament, p.id))
+                .map(|p| counted_history(tournament, p.id))
                 .collect(),
             positions: participants
                 .iter()
@@ -150,7 +154,7 @@ impl Crosstable {
     /// 9.2 Points against the opponents who reached half of the points, or the moved limit.
     /// Forfeits count too.
     fn koya(&self, player: usize, limit: i8) -> f64 {
-        let rounds = self.records[player].len() as i32;
+        let rounds = self.rounds_to_score(player) as i32;
         let needed = i32::from(self.scoring.win) * rounds / 2 + i32::from(limit);
         let points: HalfPoints = self.records[player]
             .iter()
@@ -161,6 +165,14 @@ impl Crosstable {
             .map(|record| record.points)
             .sum();
         to_points(points)
+    }
+
+    /// In a round robin nobody can score in the round of rest, nor against those who left.
+    fn rounds_to_score(&self, player: usize) -> usize {
+        let records = self.records[player].iter();
+        records
+            .filter(|record| !self.is_round_robin || record.opponent.is_some())
+            .count()
     }
 
     /// 7.7 One point for scoring more than the opponent and half for scoring the same. Without a
@@ -187,6 +199,9 @@ impl Crosstable {
     /// Score of a player when it counts for the tie-breaks of the opponents (16.3). The byes
     /// requested for the end of the tournament count as draws.
     fn adjusted_score(&self, player: usize) -> HalfPoints {
+        if self.is_round_robin {
+            return self.points(player);
+        }
         let mut score = 0;
         let mut plays_later = false;
         for record in self.records[player].iter().rev() {
@@ -237,14 +252,24 @@ impl Crosstable {
 
     /// 9.1 Score of each opponent multiplied by the points scored against them
     fn sonneborn_berger(&self, player: usize, cut: Cut, forfeits: Forfeits) -> f64 {
+        let forfeits = self.forfeits(forfeits);
         let contributions = self.records[player]
             .iter()
+            .filter(|record| !self.is_round_robin || record.opponent.is_some())
             .map(|record| {
                 let score = self.opponent_score(player, record, forfeits);
                 self.contribution(record, forfeits, score, score * to_points(record.points))
             })
             .collect();
         sum_after_cuts(contributions, cut)
+    }
+
+    fn forfeits(&self, chosen: Forfeits) -> Forfeits {
+        if self.is_round_robin {
+            Forfeits::AsPlayed
+        } else {
+            chosen
+        }
     }
 
     fn contribution(
@@ -351,6 +376,7 @@ impl Crosstable {
 /// Position of each tied player after looking only at the games among them (article 6). The best
 /// is 1, and those who remain tied get the same position.
 pub fn direct_encounter(crosstable: &Crosstable, tied: &[usize], forfeits: Forfeits) -> Vec<f64> {
+    let forfeits = crosstable.forfeits(forfeits);
     let mut positions = HashMap::new();
     rank_by_encounters(crosstable, tied, forfeits, 1, &mut positions);
     tied.iter().map(|player| positions[player] as f64).collect()

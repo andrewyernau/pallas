@@ -4,11 +4,11 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use pallas::engine::standings::standings;
 use pallas::generator::{Settings, generate};
 use pallas::model::tie_breaks::TieBreak;
-use pallas::model::tournaments::AccelerationSystem;
+use pallas::model::tournaments::{AccelerationSystem, PairingSystem};
 use pallas::trf::{Report, check, write};
 
 /// Checks chess tournaments with the FIDE rules and generates random ones, in TRF26 files
@@ -54,17 +54,21 @@ struct GenerateArguments {
     seed: u64,
     #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u16).range(2..=9999))]
     players: u16,
+    #[arg(long, value_enum, default_value_t = System::Dutch)]
+    system: System,
+    /// Only for the Dutch system, because the others depend on the number of players
     #[arg(long, default_value_t = 9, value_parser = clap::value_parser!(u8).range(1..=99))]
     rounds: u8,
     #[arg(long, default_value_t = 1400, value_parser = clap::value_parser!(u16).range(1..=3000))]
     lowest_rating: u16,
     #[arg(long, default_value_t = 2400, value_parser = clap::value_parser!(u16).range(1..=3000))]
     highest_rating: u16,
-    /// Use the Baku acceleration
+    /// Use the Baku acceleration with the Dutch system
     #[arg(long)]
     baku: bool,
-    /// Tie-breaks of the tournament, in order
-    #[arg(long, value_delimiter = ',', value_parser = tie_break, default_value = "BH/C1,BH,SB")]
+    /// Tie-breaks of the tournament, in order. The usual ones are BH/C1,BH,SB with the Dutch
+    /// system and DE,WIN,SB,KS in a round robin
+    #[arg(long, value_delimiter = ',', value_parser = tie_break)]
     tie_breaks: Vec<TieBreak>,
     /// Percentage of draws between players with the same rating
     #[arg(long, default_value_t = 30, value_parser = percentage())]
@@ -81,6 +85,13 @@ struct GenerateArguments {
     /// Percentage of players who leave the tournament after each round
     #[arg(long, default_value_t = 1, value_parser = percentage())]
     withdrawals: u8,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum System {
+    Dutch,
+    RoundRobin,
+    DoubleRoundRobin,
 }
 
 fn percentage() -> clap::builder::RangedI64ValueParser<u8> {
@@ -178,13 +189,28 @@ fn generate_files(arguments: &GenerateArguments) -> Result<bool, Box<dyn Error>>
     if arguments.lowest_rating > arguments.highest_rating {
         return Err("the lowest rating is above the highest one".into());
     }
+    let (system, usual_tie_breaks) = match arguments.system {
+        System::Dutch => (PairingSystem::FideDutch, "BH/C1,BH,SB"),
+        System::RoundRobin => (PairingSystem::RoundRobin, "DE,WIN,SB,KS"),
+        System::DoubleRoundRobin => (PairingSystem::DoubleRoundRobin, "DE,WIN,SB,KS"),
+    };
+    if arguments.baku && system.is_round_robin() {
+        return Err("a round robin has no acceleration".into());
+    }
+    let tie_breaks = if arguments.tie_breaks.is_empty() {
+        let codes = usual_tie_breaks.split(',');
+        codes.filter_map(TieBreak::from_code).collect()
+    } else {
+        arguments.tie_breaks.clone()
+    };
     let settings = Settings {
         players: arguments.players,
+        system,
         rounds: arguments.rounds,
         lowest_rating: arguments.lowest_rating,
         highest_rating: arguments.highest_rating,
         acceleration: arguments.baku.then_some(AccelerationSystem::Baku),
-        tie_breaks: arguments.tie_breaks.clone(),
+        tie_breaks,
         draws: arguments.draws,
         forfeits: arguments.forfeits,
         half_point_byes: arguments.half_point_byes,

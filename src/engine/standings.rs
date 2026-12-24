@@ -37,8 +37,13 @@ pub fn standings(tournament: &Tournament, tie_breaks: &[TieBreak]) -> Vec<Standi
     // `order` holds positions in the list of participants. Each step sorts the players inside
     // every tied group and splits the group where the value changes.
     let mut order: Vec<usize> = (0..rows.len()).collect();
-    order.sort_by_key(|&player| std::cmp::Reverse(rows[player].points));
-    let mut groups = split(&order, |a, b| rows[a].points == rows[b].points);
+    let score = |player: usize| {
+        // Whoever left a round robin too early goes below everybody
+        let counts = tournament.counts_in_standings(rows[player].participant);
+        (counts, rows[player].points)
+    };
+    order.sort_by_key(|&player| std::cmp::Reverse(score(player)));
+    let mut groups = split(&order, |a, b| score(a) == score(b));
 
     for &tie_break in tie_breaks {
         let mut next_groups = Vec::new();
