@@ -4,7 +4,7 @@ use std::path::Path;
 
 use rust_xlsxwriter::{Format, FormatAlign, FormatBorder, Workbook, Worksheet, XlsxError};
 
-use super::listings::{Cell, Listing, NAME_COLUMNS, all_listings};
+use super::listings::{Cell, Listing, all_listings, is_name_column};
 use crate::model::tournaments::Tournament;
 
 /// The name of the tournament and the title of the listing go above the table, then a blank row.
@@ -33,7 +33,7 @@ fn write_sheet(
     sheet.set_name(&listing.name)?;
     for (column, title) in listing.columns.iter().enumerate() {
         let column = column as u16;
-        if NAME_COLUMNS.contains(&title.as_str()) {
+        if is_name_column(title) {
             sheet.write_with_format(HEADER_ROW, column, title, &header)?;
         } else {
             sheet.set_column_format(column, &centered)?;

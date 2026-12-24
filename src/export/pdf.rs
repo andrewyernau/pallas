@@ -14,7 +14,8 @@ use krilla::text::TextDirection;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use super::listings::{Listing, NAME_COLUMNS};
+use super::listings::{Listing, is_name_column};
+use crate::language::tr;
 
 // Liberation Sans has the letters of every European language
 const REGULAR: &[u8] = include_bytes!("../../assets/fonts/LiberationSans-Regular.ttf");
@@ -104,7 +105,10 @@ pub fn write_pdf(tournament_name: &str, listing: &Listing, file: &Path) -> Resul
             draw_line(&mut surface, table.page_width, bottom, 0.25);
         }
 
-        let text = format!("Página {} de {pages}", number + 1);
+        let text = tr(
+            format!("Página {} de {pages}", number + 1),
+            format!("Page {} of {pages}", number + 1),
+        );
         let left = table.page_width - MARGIN - fonts.regular.width(&text, TEXT_SIZE);
         fonts
             .regular
@@ -195,7 +199,7 @@ impl Table {
         let is_name: Vec<bool> = listing
             .columns
             .iter()
-            .map(|column| NAME_COLUMNS.contains(&column.as_str()))
+            .map(|column| is_name_column(column))
             .collect();
 
         // What each column needs for its longest text

@@ -10,13 +10,14 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use crate::language::Language;
 use crate::model::players::{Birth, ListedRating, Player, PlayerId, Rating, Sex, Title};
 use crate::model::tournaments::{Tournament, TournamentId, TournamentStatus};
 
 pub use rating_list::{ListedPlayer, RatingList, RatingListError};
 
 /// Number of the current table layout. Increase it and add a step in `prepare` to change it.
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 const FIRST_SCHEMA: &str = "
     CREATE TABLE players (
@@ -119,6 +120,14 @@ impl Database {
                  COMMIT;",
             )?;
         }
+        if version < 4 {
+            database.connection.execute_batch(
+                "BEGIN;
+                 CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 PRAGMA user_version = 4;
+                 COMMIT;",
+            )?;
+        }
         Ok(database)
     }
 
@@ -146,6 +155,24 @@ impl Database {
         }
         transaction.pragma_update(None, "user_version", 2)?;
         transaction.commit()?;
+        Ok(())
+    }
+
+    /// None if nobody has chosen it yet.
+    pub fn language(&self) -> Result<Option<Language>, DatabaseError> {
+        let sql = "SELECT value FROM settings WHERE name = 'language'";
+        let code: Option<String> = self
+            .connection
+            .query_row(sql, [], |row| row.get(0))
+            .optional()?;
+        Ok(code.map(|code| Language::from_code(&code)))
+    }
+
+    pub fn save_language(&self, language: Language) -> Result<(), DatabaseError> {
+        self.connection.execute(
+            "INSERT OR REPLACE INTO settings (name, value) VALUES ('language', ?1)",
+            [language.code()],
+        )?;
         Ok(())
     }
 

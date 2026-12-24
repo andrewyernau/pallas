@@ -6,6 +6,7 @@ use iced::{Element, Fill};
 use super::components::{Choice, check, choice_list, dialog, field, input, push_button, scroll};
 use super::{labels, theme};
 use crate::common::date::Date;
+use crate::language::tr;
 use crate::model::tie_breaks::{Cut, Forfeits, TieBreak};
 use crate::model::tournaments::{
     AccelerationSystem, ByePolicy, GameCategory, Location, PairingSystem, RatingConfig,
@@ -238,45 +239,84 @@ impl TournamentForm {
 
         let name = self.name.trim().to_string();
         if name.is_empty() {
-            errors.push((Input::Name, "Escribe el nombre del torneo."));
+            errors.push((
+                Input::Name,
+                tr(
+                    "Escribe el nombre del torneo.",
+                    "Write the name of the tournament.",
+                ),
+            ));
         }
 
-        const DATE_ERROR: &str = "Escribe la fecha como 31/12/2026.";
+        let date_error = tr(
+            "Escribe la fecha como 31/12/2026.",
+            "Write the date like 31/12/2026.",
+        );
         let start_date = labels::read_date(&self.start_date);
         let end_date = labels::read_date(&self.end_date);
         if start_date.is_none() {
-            errors.push((Input::StartDate, DATE_ERROR));
+            errors.push((Input::StartDate, date_error));
         }
         if end_date.is_none() {
-            errors.push((Input::EndDate, DATE_ERROR));
+            errors.push((Input::EndDate, date_error));
         }
         if let (Some(start), Some(end)) = (start_date, end_date)
             && end < start
         {
-            errors.push((Input::EndDate, "Termina antes de empezar."));
+            errors.push((
+                Input::EndDate,
+                tr("Termina antes de empezar.", "It ends before it starts."),
+            ));
         }
 
         let rounds = parse_in_range(&self.rounds, 1, 30);
         if rounds.is_none() {
-            errors.push((Input::Rounds, "Escribe un número del 1 al 30."));
+            errors.push((
+                Input::Rounds,
+                tr(
+                    "Escribe un número del 1 al 30.",
+                    "Write a number from 1 to 30.",
+                ),
+            ));
         }
         let base_minutes = parse_in_range(&self.base_minutes, 1, 600);
         if base_minutes.is_none() {
-            errors.push((Input::BaseMinutes, "Escribe un número del 1 al 600."));
+            errors.push((
+                Input::BaseMinutes,
+                tr(
+                    "Escribe un número del 1 al 600.",
+                    "Write a number from 1 to 600.",
+                ),
+            ));
         }
         let increment_seconds = parse_in_range(&self.increment_seconds, 0, 180);
         if increment_seconds.is_none() {
-            errors.push((Input::IncrementSeconds, "Escribe un número del 0 al 180."));
+            errors.push((
+                Input::IncrementSeconds,
+                tr(
+                    "Escribe un número del 0 al 180.",
+                    "Write a number from 0 to 180.",
+                ),
+            ));
         }
         let half_point_byes = parse_in_range(&self.half_point_byes, 0, 30);
         if half_point_byes.is_none() {
-            errors.push((Input::HalfPointByes, "Escribe un número del 0 al 30."));
+            errors.push((
+                Input::HalfPointByes,
+                tr(
+                    "Escribe un número del 0 al 30.",
+                    "Write a number from 0 to 30.",
+                ),
+            ));
         }
         let is_accelerated = self.is_accelerated && !self.system.is_round_robin();
         if is_accelerated && self.scoring != ScoringSystem::CLASSIC {
             errors.push((
                 Input::Scoring,
-                "La aceleración Baku necesita la puntuación clásica.",
+                tr(
+                    "La aceleración Baku necesita la puntuación clásica.",
+                    "The Baku acceleration needs the classic scoring.",
+                ),
             ));
         }
 
@@ -364,30 +404,40 @@ fn parse_in_range(text: &str, lowest: u16, highest: u16) -> Option<u16> {
 impl TournamentForm {
     pub fn view(&self) -> Element<'_, Message> {
         let general = column![
-            self.typed("Nombre", NAME_INPUT, Input::Name, &self.name),
-            self.typed("Ciudad", "tournament-city", Input::City, &self.city),
+            self.typed(tr("Nombre", "Name"), NAME_INPUT, Input::Name, &self.name),
             self.typed(
-                "Local de juego",
+                tr("Ciudad", "City"),
+                "tournament-city",
+                Input::City,
+                &self.city
+            ),
+            self.typed(
+                tr("Local de juego", "Venue"),
                 "tournament-place",
                 Input::Place,
                 &self.place
             ),
             self.typed(
-                "Empieza",
+                tr("Empieza", "Starts"),
                 "tournament-start",
                 Input::StartDate,
                 &self.start_date
             ),
-            self.typed("Termina", "tournament-end", Input::EndDate, &self.end_date),
-            field("Ritmo", self.view_categories(), None),
             self.typed(
-                "Minutos por jugador",
+                tr("Termina", "Ends"),
+                "tournament-end",
+                Input::EndDate,
+                &self.end_date
+            ),
+            field(tr("Ritmo", "Time control"), self.view_categories(), None),
+            self.typed(
+                tr("Minutos por jugador", "Minutes per player"),
                 "tournament-minutes",
                 Input::BaseMinutes,
                 &self.base_minutes
             ),
             self.typed(
-                "Segundos por jugada",
+                tr("Segundos por jugada", "Seconds per move"),
                 "tournament-increment",
                 Input::IncrementSeconds,
                 &self.increment_seconds
@@ -396,11 +446,17 @@ impl TournamentForm {
         .spacing(6);
         // The tables decide the rounds of a round robin, and everybody plays all of them
         let is_swiss = !self.system.is_round_robin();
-        let rounds = is_swiss
-            .then(|| self.typed("Rondas", "tournament-rounds", Input::Rounds, &self.rounds));
+        let rounds = is_swiss.then(|| {
+            self.typed(
+                tr("Rondas", "Rounds"),
+                "tournament-rounds",
+                Input::Rounds,
+                &self.rounds,
+            )
+        });
         let byes = is_swiss.then(|| {
             self.typed(
-                "Byes por jugador",
+                tr("Byes por jugador", "Byes per player"),
                 "tournament-byes",
                 Input::HalfPointByes,
                 &self.half_point_byes,
@@ -408,26 +464,26 @@ impl TournamentForm {
         });
         let acceleration = is_swiss.then(|| {
             check(
-                "Aceleración Baku",
+                tr("Aceleración Baku", "Baku acceleration"),
                 self.is_accelerated,
                 Message::AccelerationToggled,
             )
         });
         let system = column![
-            field("Sistema", self.view_systems(), None),
+            field(tr("Sistema", "System"), self.view_systems(), None),
             rounds,
             field(
-                "Puntuación",
+                tr("Puntuación", "Scoring"),
                 self.view_scorings(),
                 self.error(Input::Scoring)
             ),
             byes,
             // Below the label, because the names are long
-            text("Desempates"),
+            text(tr("Desempates", "Tie-breaks")),
             self.view_tie_breaks(),
             acceleration,
             check(
-                "Válido para Elo FIDE",
+                tr("Válido para Elo FIDE", "FIDE rated"),
                 self.is_fide_rated,
                 Message::FideRatedToggled
             ),
@@ -436,13 +492,13 @@ impl TournamentForm {
         let content = row![general, system].spacing(20);
 
         let title = if self.is_new {
-            "Nuevo torneo"
+            tr("Nuevo torneo", "New tournament")
         } else {
-            "Datos del torneo"
+            tr("Datos del torneo", "Tournament details")
         };
         let buttons = row![
-            push_button("Aceptar").on_press(Message::Submit),
-            push_button("Cancelar").on_press(Message::Cancel),
+            push_button(tr("Aceptar", "OK")).on_press(Message::Submit),
+            push_button(tr("Cancelar", "Cancel")).on_press(Message::Cancel),
         ]
         .spacing(6);
         dialog(title, 780.0, content, buttons)
@@ -463,9 +519,18 @@ impl TournamentForm {
 
     fn view_systems(&self) -> Element<'_, Message> {
         let systems = vec![
-            Choice::new(PairingSystem::FideDutch, "Suizo FIDE (holandés)"),
-            Choice::new(PairingSystem::RoundRobin, "Liga a una vuelta"),
-            Choice::new(PairingSystem::DoubleRoundRobin, "Liga a doble vuelta"),
+            Choice::new(
+                PairingSystem::FideDutch,
+                tr("Suizo FIDE (holandés)", "FIDE Swiss (Dutch)"),
+            ),
+            Choice::new(
+                PairingSystem::RoundRobin,
+                tr("Liga a una vuelta", "Round robin"),
+            ),
+            Choice::new(
+                PairingSystem::DoubleRoundRobin,
+                tr("Liga a doble vuelta", "Double round robin"),
+            ),
         ];
         choice_list(systems, Some(&self.system), Message::SystemChosen)
             .width(Fill)
@@ -474,8 +539,8 @@ impl TournamentForm {
 
     fn view_scorings(&self) -> Element<'_, Message> {
         let scorings = vec![
-            Choice::new(ScoringSystem::CLASSIC, "1, ½ y 0"),
-            Choice::new(FOOTBALL_SCORING, "3, 1 y 0"),
+            Choice::new(ScoringSystem::CLASSIC, tr("1, ½ y 0", "1, ½ and 0")),
+            Choice::new(FOOTBALL_SCORING, tr("3, 1 y 0", "3, 1 and 0")),
         ];
         choice_list(scorings, Some(&self.scoring), Message::ScoringChosen)
             .width(Fill)
@@ -505,8 +570,10 @@ impl TournamentForm {
         let can_raise = self.selected_tie_break.is_some_and(|position| position > 0);
         let can_remove = self.selected_tie_break.is_some();
         let buttons = row![
-            push_button("Subir").on_press_maybe(can_raise.then_some(Message::TieBreakRaised)),
-            push_button("Quitar").on_press_maybe(can_remove.then_some(Message::TieBreakRemoved)),
+            push_button(tr("Subir", "Move up"))
+                .on_press_maybe(can_raise.then_some(Message::TieBreakRaised)),
+            push_button(tr("Quitar", "Remove"))
+                .on_press_maybe(can_remove.then_some(Message::TieBreakRemoved)),
         ]
         .spacing(6);
 
@@ -518,7 +585,7 @@ impl TournamentForm {
             .collect();
         // Nothing is ever selected, choosing one adds it to the list above
         let add = choice_list(available, None, Message::TieBreakAdded)
-            .placeholder("Añadir desempate")
+            .placeholder(tr("Añadir desempate", "Add a tie-break"))
             .width(Fill);
         column![list, buttons, add].spacing(6).into()
     }

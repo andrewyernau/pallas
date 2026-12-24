@@ -5,6 +5,7 @@ use iced::Length::{Fill, Fixed};
 
 use super::components::{Column, TableRow, table};
 use super::labels;
+use crate::language::tr;
 use crate::model::tournaments::{Tournament, TournamentId};
 
 #[derive(Debug, Clone, Copy)]
@@ -13,14 +14,16 @@ pub enum Message {
     Open(TournamentId),
 }
 
-const COLUMNS: [Column; 6] = [
-    Column::new("Torneo", Fill),
-    Column::new("Ciudad", Fixed(190.0)),
-    Column::new("Empieza", Fixed(90.0)),
-    Column::new("Termina", Fixed(90.0)),
-    Column::new("Jugadores", Fixed(80.0)),
-    Column::new("Estado", Fixed(140.0)),
-];
+fn columns() -> [Column; 6] {
+    [
+        Column::new(tr("Torneo", "Tournament"), Fill),
+        Column::new(tr("Ciudad", "City"), Fixed(190.0)),
+        Column::new(tr("Empieza", "Starts"), Fixed(90.0)),
+        Column::new(tr("Termina", "Ends"), Fixed(90.0)),
+        Column::new(tr("Jugadores", "Players"), Fixed(80.0)),
+        Column::new(tr("Estado", "Status"), Fixed(140.0)),
+    ]
+}
 
 pub fn view(tournaments: &[Tournament], selected: Option<TournamentId>) -> Element<'_, Message> {
     let rows = tournaments.iter().map(|tournament| TableRow {
@@ -36,5 +39,5 @@ pub fn view(tournaments: &[Tournament], selected: Option<TournamentId>) -> Eleme
         on_select: Some(Message::Select(tournament.id())),
         on_double_click: Some(Message::Open(tournament.id())),
     });
-    table(&COLUMNS, rows)
+    table(&columns(), rows)
 }

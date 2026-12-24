@@ -2878,6 +2878,7 @@ dependencies = [
  "serde",
  "serde_json",
  "skrifa 0.42.1",
+ "sys-locale",
  "tempfile",
  "tracing",
  "unicode-normalization",

@@ -12,7 +12,7 @@ The rounds are paired with the FIDE (Dutch) system in force since February 2026 
 
 The exported file has what FIDE asks for in the report of a rated tournament, with the arbiters, the date of each round, and the sex and the date of birth of the players. When something is missing, Pallas tells you after exporting it.
 
-The interface is in Spanish for now. Team tournaments are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
+The interface and the listings are in Spanish or in English. Pallas starts with the language of your system, and you can change it in the View menu. Team tournaments are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
 
 ## Installing it
 
@@ -22,7 +22,7 @@ The program is not signed yet, so Windows and macOS warn the first time that you
 
 ## The FIDE rating list
 
-Download `players_list.zip` from the [FIDE page of rating lists](https://ratings.fide.com/download_lists.phtml) and choose it in "Importar la lista de Elo de la FIDE...", in the File menu. It takes a few seconds and you do not have to extract it.
+Download `players_list.zip` from the [FIDE page of rating lists](https://ratings.fide.com/download_lists.phtml) and choose it in "Import the FIDE rating list...", in the File menu. It takes a few seconds and you do not have to extract it.
 
 From then on, when you add a player, Pallas offers those of the list while you type the last name or the FIDE ID, and fills in the federation, the title, the ratings and the K factor. When you import the list of another month, the players that you had saved with their FIDE ID get the new ratings, also in the tournaments with the registration still open.
 

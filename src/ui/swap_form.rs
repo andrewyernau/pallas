@@ -6,6 +6,7 @@ use iced::widget::{column, row, text};
 
 use super::components::{Choice, choice_list, dialog, field, push_button};
 use super::labels;
+use crate::language::tr;
 use crate::model::participants::ParticipantId;
 use crate::model::rounds::{ByeKind, Pairing, Round};
 use crate::model::tournaments::Tournament;
@@ -41,8 +42,20 @@ impl SwapForm {
         let mut players = Vec::new();
         for pairing in &round.pairings {
             let board = pairing.board;
-            players.push(choice(pairing.white, format!("blancas, mesa {board}")));
-            players.push(choice(pairing.black, format!("negras, mesa {board}")));
+            players.push(choice(
+                pairing.white,
+                tr(
+                    format!("blancas, mesa {board}"),
+                    format!("white, board {board}"),
+                ),
+            ));
+            players.push(choice(
+                pairing.black,
+                tr(
+                    format!("negras, mesa {board}"),
+                    format!("black, board {board}"),
+                ),
+            ));
         }
         for bye in &round.byes {
             if bye.kind == ByeKind::PairingAllocated {
@@ -80,20 +93,32 @@ impl SwapForm {
             choice_list(self.players.clone(), selected.as_ref(), message).width(Fill)
         };
         let content = column![
-            text("Cada uno ocupa el sitio del otro, con su color."),
-            field("Jugador", list(&self.first, Message::FirstChosen), None),
+            text(tr(
+                "Cada uno ocupa el sitio del otro, con su color.",
+                "Each one takes the place of the other, with its color."
+            )),
             field(
-                "Cambia con",
+                tr("Jugador", "Player"),
+                list(&self.first, Message::FirstChosen),
+                None
+            ),
+            field(
+                tr("Cambia con", "Swaps with"),
                 list(&self.second, Message::SecondChosen),
                 None
             ),
         ]
         .spacing(6);
         let buttons = row![
-            push_button("Aceptar").on_press_maybe(self.chosen().map(|_| Message::Submit)),
-            push_button("Cancelar").on_press(Message::Cancel),
+            push_button(tr("Aceptar", "OK")).on_press_maybe(self.chosen().map(|_| Message::Submit)),
+            push_button(tr("Cancelar", "Cancel")).on_press(Message::Cancel),
         ]
         .spacing(6);
-        dialog("Intercambiar jugadores", 520.0, content, buttons)
+        dialog(
+            tr("Intercambiar jugadores", "Swap players"),
+            520.0,
+            content,
+            buttons,
+        )
     }
 }

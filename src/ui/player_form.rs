@@ -7,6 +7,7 @@ use iced::widget::{button, column, container, row, text};
 use super::components::{Choice, choice_list, dialog, field, input, push_button};
 use super::{labels, theme};
 use crate::database::{ListedPlayer, RatingList};
+use crate::language::tr;
 use crate::model::players::{ListedRating, Player, PlayerId, Rating, Sex, Title};
 use crate::model::tournaments::{GameCategory, Tournament, TournamentStatus};
 
@@ -219,28 +220,51 @@ impl PlayerForm {
         let mut errors = Vec::new();
         let last_name = self.last_name.trim().to_string();
         if last_name.is_empty() {
-            errors.push((Input::LastName, "Escribe los apellidos.".to_string()));
+            errors.push((
+                Input::LastName,
+                tr("Escribe los apellidos.", "Write the last name.").to_string(),
+            ));
         }
 
         let rating: Option<u16> = self.rating.trim().parse().ok();
         let is_unrated = self.rating.trim().is_empty();
         if !is_unrated && !rating.is_some_and(|rating| (100..=3500).contains(&rating)) {
-            let error = "Escribe un Elo entre 100 y 3500, o déjalo vacío.";
+            let error = tr(
+                "Escribe un Elo entre 100 y 3500, o déjalo vacío.",
+                "Write a rating between 100 and 3500, or leave it empty.",
+            );
             errors.push((Input::Rating, error.to_string()));
         }
 
         let federation = self.federation.trim().to_string();
         if !federation.is_empty() && !labels::is_federation(&federation) {
-            errors.push((Input::Federation, "Son tres letras, como ESP.".to_string()));
+            errors.push((
+                Input::Federation,
+                tr(
+                    "Son tres letras, como ESP.",
+                    "It has three letters, like ENG.",
+                )
+                .to_string(),
+            ));
         }
 
         let fide_id: Option<u32> = self.fide_id.trim().parse().ok().filter(|&id| id > 0);
         if !self.fide_id.trim().is_empty() && fide_id.is_none() {
-            errors.push((Input::FideId, "El ID FIDE solo tiene números.".to_string()));
+            errors.push((
+                Input::FideId,
+                tr(
+                    "El ID FIDE solo tiene números.",
+                    "The FIDE ID only has digits.",
+                )
+                .to_string(),
+            ));
         }
         let birth = labels::read_birth(&self.birth);
         if !self.birth.trim().is_empty() && birth.is_none() {
-            let error = "Escribe la fecha como 31/12/1990, o solo el año.";
+            let error = tr(
+                "Escribe la fecha como 31/12/1990, o solo el año.",
+                "Write the date like 31/12/1990, or only the year.",
+            );
             errors.push((Input::Birth, error.to_string()));
         }
         let owner = self.known_players.iter().find(|known| {
@@ -248,7 +272,13 @@ impl PlayerForm {
         });
         if let Some(owner) = owner {
             let name = labels::full_name(&owner.last_name, &owner.first_name);
-            errors.push((Input::FideId, format!("Ese ID ya es de {name}.")));
+            errors.push((
+                Input::FideId,
+                tr(
+                    format!("Ese ID ya es de {name}."),
+                    format!("That ID already belongs to {name}."),
+                ),
+            ));
         }
 
         if !errors.is_empty() {
@@ -291,30 +321,30 @@ impl PlayerForm {
 impl PlayerForm {
     pub fn view(&self, tournament: &Tournament) -> Element<'_, Message> {
         let rating_label = match self.category {
-            GameCategory::Standard => "Elo clásico",
-            GameCategory::Rapid => "Elo rápido",
-            GameCategory::Blitz => "Elo relámpago",
+            GameCategory::Standard => tr("Elo clásico", "Standard rating"),
+            GameCategory::Rapid => tr("Elo rápido", "Rapid rating"),
+            GameCategory::Blitz => tr("Elo relámpago", "Blitz rating"),
         };
         let k_factors = [40, 20, 10].map(|k| Choice::new(k, k.to_string())).to_vec();
         let has_started = tournament.status() != TournamentStatus::Draft;
         let sexes = vec![
-            Choice::new(None, "Sin indicar"),
-            Choice::new(Some(Sex::Male), "Hombre"),
-            Choice::new(Some(Sex::Female), "Mujer"),
+            Choice::new(None, tr("Sin indicar", "Not given")),
+            Choice::new(Some(Sex::Male), tr("Hombre", "Male")),
+            Choice::new(Some(Sex::Female), tr("Mujer", "Female")),
         ];
-        let mut titles = vec![Choice::new(None, "Sin título")];
+        let mut titles = vec![Choice::new(None, tr("Sin título", "No title"))];
         titles.extend(Title::ALL.map(|title| Choice::new(Some(title), title.abbreviation())));
 
         let content = column![
             self.typed(
-                "Apellidos",
+                tr("Apellidos", "Last name"),
                 LAST_NAME_INPUT,
                 Input::LastName,
                 &self.last_name
             ),
             self.view_suggestions(tournament),
             self.typed(
-                "Nombre",
+                tr("Nombre", "First name"),
                 "player-first-name",
                 Input::FirstName,
                 &self.first_name
@@ -328,25 +358,38 @@ impl PlayerForm {
                 None
             ),
             field(
-                "Título",
+                tr("Título", "Title"),
                 choice_list(titles, Some(&self.title), Message::TitleChosen).width(110),
                 None
             ),
             self.typed(
-                "Federación",
+                tr("Federación", "Federation"),
                 "player-federation",
                 Input::Federation,
                 &self.federation
             ),
-            self.typed("ID FIDE", "player-fide-id", Input::FideId, &self.fide_id),
+            self.typed(
+                tr("ID FIDE", "FIDE ID"),
+                "player-fide-id",
+                Input::FideId,
+                &self.fide_id
+            ),
             field(
-                "Sexo",
+                tr("Sexo", "Sex"),
                 choice_list(sexes, Some(&self.sex), Message::SexChosen).width(110),
                 None
             ),
-            self.typed("Nacimiento", "player-birth", Input::Birth, &self.birth),
+            self.typed(
+                tr("Nacimiento", "Birth"),
+                "player-birth",
+                Input::Birth,
+                &self.birth
+            ),
             text(if has_started && !self.is_new {
-                "En este torneo ya no cambian el Elo ni el título."
+                tr(
+                    "En este torneo ya no cambian el Elo ni el título.",
+                    "The rating and the title no longer change here.",
+                )
             } else {
                 &self.notice
             }),
@@ -354,9 +397,17 @@ impl PlayerForm {
         .spacing(6);
 
         let (title, accept, cancel) = if self.is_new {
-            ("Añadir jugador", "Añadir", "Cerrar")
+            (
+                tr("Añadir jugador", "Add player"),
+                tr("Añadir", "Add"),
+                tr("Cerrar", "Close"),
+            )
         } else {
-            ("Modificar jugador", "Aceptar", "Cancelar")
+            (
+                tr("Modificar jugador", "Edit player"),
+                tr("Aceptar", "OK"),
+                tr("Cancelar", "Cancel"),
+            )
         };
         let buttons = row![
             push_button(accept).on_press(Message::Submit),
@@ -386,7 +437,7 @@ impl PlayerForm {
             list = list.push(entry);
         }
         let list = container(list).padding(1).style(theme::list);
-        Some(field("Ya guardados", list, None))
+        Some(field(tr("Ya guardados", "Already saved"), list, None))
     }
 
     fn view_listed_players(&self) -> Option<Element<'_, Message>> {
@@ -418,14 +469,17 @@ impl PlayerForm {
             list = list.push(entry);
         }
         let list = container(list).padding(1).style(theme::list);
-        Some(field("Lista FIDE", list, None))
+        Some(field(tr("Lista FIDE", "FIDE list"), list, None))
     }
 
     /// In rapid and blitz the standard rating is used if the player has no other.
     fn view_standard_rating_note(&self) -> Option<Element<'_, Message>> {
         let standard = self.player.standard_rating?;
         let is_used = self.category != GameCategory::Standard && self.rating.trim().is_empty();
-        let note = format!("Si está vacío se usa el clásico, {}.", standard.rating.0);
+        let note = tr(
+            format!("Si está vacío se usa el clásico, {}.", standard.rating.0),
+            format!("If empty, the standard one is used, {}.", standard.rating.0),
+        );
         is_used.then(|| field("", text(note), None))
     }
 

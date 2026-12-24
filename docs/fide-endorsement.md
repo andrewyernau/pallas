@@ -14,7 +14,7 @@ The requirements come from article 7 of [C.02.03](https://handbook.fide.com/chap
 | Offer all the FIDE acceleration methods | 7.1.1 | Done with the Baku acceleration |
 | Calculate the mandatory tie-breaks | 7.1.1 | Done for individual tournaments, see below |
 | Import the FIDE rating lists | 7.1.1 | Done with the combined list in text |
-| Interface in English | 7.1.3 | Missing, the interface is only in Spanish |
+| Interface in English | 7.1.3 | Done, the arbiter can choose English or Spanish |
 | Full user manual or online help | 7.1.3 | Missing |
 | Import and export tournaments in TRF26 and the older versions | 7.1.3 and 7.2.1 | Done for individual tournaments, see below |
 | Free checker of pairings and tie-breaks for the command line | 7.1.3 and 7.2.3 | Done with `pallas-cli check` and `pallas-cli standings` |

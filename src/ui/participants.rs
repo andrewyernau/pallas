@@ -5,6 +5,7 @@ use iced::Length::{Fill, Fixed};
 
 use super::components::{Column, TableRow, table};
 use super::labels;
+use crate::language::tr;
 use crate::model::participants::{Participant, ParticipantStatus};
 use crate::model::players::{PlayerId, Title};
 use crate::model::rounds::ByeKind;
@@ -16,16 +17,18 @@ pub enum Message {
     Edit(PlayerId),
 }
 
-const COLUMNS: [Column; 8] = [
-    Column::new("N.º", Fixed(45.0)),
-    Column::new("Título", Fixed(55.0)),
-    Column::new("Nombre", Fill),
-    Column::new("Elo", Fixed(60.0)),
-    Column::new("K", Fixed(40.0)),
-    Column::new("Federación", Fixed(90.0)),
-    Column::new("ID FIDE", Fixed(90.0)),
-    Column::new("Situación", Fixed(165.0)),
-];
+fn columns() -> [Column; 8] {
+    [
+        Column::new(tr("N.º", "No."), Fixed(45.0)),
+        Column::new(tr("Título", "Title"), Fixed(55.0)),
+        Column::new(tr("Nombre", "Name"), Fill),
+        Column::new(tr("Elo", "Rating"), Fixed(60.0)),
+        Column::new("K", Fixed(40.0)),
+        Column::new(tr("Federación", "Federation"), Fixed(90.0)),
+        Column::new(tr("ID FIDE", "FIDE ID"), Fixed(90.0)),
+        Column::new(tr("Situación", "Situation"), Fixed(165.0)),
+    ]
+}
 
 pub fn view(tournament: &Tournament, selected: Option<PlayerId>) -> Element<'_, Message> {
     let rows = tournament.participants().iter().map(|participant| {
@@ -53,22 +56,30 @@ pub fn view(tournament: &Tournament, selected: Option<PlayerId>) -> Element<'_, 
             on_double_click: Some(Message::Edit(participant.player_id)),
         }
     });
-    table(&COLUMNS, rows)
+    table(&columns(), rows)
 }
 
 /// Why the participant will not play the next round, empty if they will.
 fn situation(tournament: &Tournament, participant: &Participant) -> String {
     match participant.status {
         ParticipantStatus::Active => {}
-        ParticipantStatus::Withdrawn => return "Baja".to_string(),
-        ParticipantStatus::Disqualified => return "Descalificación".to_string(),
+        ParticipantStatus::Withdrawn => return tr("Baja", "Withdrawn").to_string(),
+        ParticipantStatus::Disqualified => {
+            return tr("Descalificación", "Disqualified").to_string();
+        }
     }
     let Some(round) = tournament.next_round() else {
         return String::new();
     };
     match tournament.requested_bye(participant.id, round) {
-        Some(ByeKind::HalfPoint) => format!("Bye en la ronda {round}"),
-        Some(_) => format!("Ausente en la ronda {round}"),
+        Some(ByeKind::HalfPoint) => tr(
+            format!("Bye en la ronda {round}"),
+            format!("Bye in round {round}"),
+        ),
+        Some(_) => tr(
+            format!("Ausente en la ronda {round}"),
+            format!("Absent in round {round}"),
+        ),
         None => String::new(),
     }
 }

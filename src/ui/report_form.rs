@@ -6,6 +6,7 @@ use iced::{Element, Fill};
 use super::components::{dialog, field, input, push_button, scroll};
 use super::labels;
 use crate::common::date::Date;
+use crate::language::tr;
 use crate::model::tournaments::{ReportData, Tournament};
 
 pub const CITY_INPUT: &str = "report-city";
@@ -85,16 +86,20 @@ impl ReportForm {
     fn read(&self) -> Result<ReportData, &'static str> {
         let federation = self.federation.trim();
         if !federation.is_empty() && !labels::is_federation(federation) {
-            return Err("La federación son tres letras, como ESP.");
+            return Err(tr(
+                "La federación son tres letras, como ESP.",
+                "The federation has three letters, like ENG.",
+            ));
         }
         let is_without_dates = self.round_dates.iter().all(|date| date.trim().is_empty());
         let round_dates = if is_without_dates {
             Vec::new()
         } else {
             let dates = self.round_dates.iter().map(|date| labels::read_date(date));
-            dates
-                .collect::<Option<Vec<Date>>>()
-                .ok_or("Escribe la fecha de todas las rondas, como 31/12/2026.")?
+            dates.collect::<Option<Vec<Date>>>().ok_or(tr(
+                "Escribe la fecha de todas las rondas, como 31/12/2026.",
+                "Write the date of every round, like 31/12/2026.",
+            ))?
         };
         let deputies = self.deputy_arbiters.split(';').map(str::trim);
         Ok(ReportData {
@@ -114,23 +119,31 @@ impl ReportForm {
             let control = input("report-round-date", date, move |value| {
                 Message::RoundDate(index, value)
             });
-            let label = text(format!("Ronda {}", index + 1)).width(80);
+            let label = text(tr(
+                format!("Ronda {}", index + 1),
+                format!("Round {}", index + 1),
+            ))
+            .width(80);
             dates = dates.push(row![label, control.width(110)].align_y(iced::Center));
         }
         let content = column![
-            field("Ciudad", input(CITY_INPUT, &self.city, Message::City), None),
             field(
-                "Federación",
+                tr("Ciudad", "City"),
+                input(CITY_INPUT, &self.city, Message::City),
+                None
+            ),
+            field(
+                tr("Federación", "Federation"),
                 input("report-federation", &self.federation, Message::Federation).width(110),
                 None
             ),
             field(
-                "Árbitro principal",
+                tr("Árbitro principal", "Chief arbiter"),
                 input("report-arbiter", &self.chief_arbiter, Message::ChiefArbiter),
                 None
             ),
             field(
-                "Árbitros adjuntos",
+                tr("Árbitros adjuntos", "Deputy arbiters"),
                 input(
                     "report-deputies",
                     &self.deputy_arbiters,
@@ -138,17 +151,33 @@ impl ReportForm {
                 ),
                 None
             ),
-            field("", text("Si hay varios, sepáralos con punto y coma."), None),
-            field("Fechas", scroll(dates).width(Fill).height(200), None),
+            field(
+                "",
+                text(tr(
+                    "Si hay varios, sepáralos con punto y coma.",
+                    "If there are several, separate them with semicolons."
+                )),
+                None
+            ),
+            field(
+                tr("Fechas", "Dates"),
+                scroll(dates).width(Fill).height(200),
+                None
+            ),
             text(self.error),
         ]
         .spacing(6);
         let buttons = row![
-            push_button("Aceptar").on_press(Message::Submit),
-            push_button("Cancelar").on_press(Message::Cancel),
+            push_button(tr("Aceptar", "OK")).on_press(Message::Submit),
+            push_button(tr("Cancelar", "Cancel")).on_press(Message::Cancel),
         ]
         .spacing(6);
-        dialog("Datos para el informe FIDE", 520.0, content, buttons)
+        dialog(
+            tr("Datos para el informe FIDE", "Details for the FIDE report"),
+            520.0,
+            content,
+            buttons,
+        )
     }
 }
 

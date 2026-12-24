@@ -13,6 +13,7 @@ use crate::database::{Database, DatabaseError, RatingList};
 use crate::engine::pairing::{PairingError, broken_rules};
 use crate::engine::standings::{Standing, standings};
 use crate::export::{self, Listing};
+use crate::language::{self, Language, tr};
 use crate::model::participants::{Participant, ParticipantId, ParticipantStatus};
 use crate::model::players::{Player, PlayerId};
 use crate::model::rounds::{
@@ -163,8 +164,9 @@ impl App {
         match self.handle(message) {
             Ok(task) => task,
             Err(error) => {
-                self.show(format!(
-                    "No se ha podido leer o guardar los datos ({error})."
+                self.show(tr(
+                    format!("No se ha podido leer o guardar los datos ({error})."),
+                    format!("The data could not be read or saved ({error})."),
                 ));
                 Task::none()
             }
@@ -356,6 +358,10 @@ impl App {
         if command == Command::ImportRatingList {
             return !self.is_importing_list;
         }
+        // The one in use is in gray
+        if let Command::UseLanguage(language) = command {
+            return language != language::current();
+        }
         let Some(tournament) = &self.tournament else {
             return matches!(command, Command::OpenTournament | Command::DeleteTournament)
                 && self.selected_tournament.is_some();
@@ -370,6 +376,7 @@ impl App {
             Command::NewTournament
             | Command::ImportTrf
             | Command::ImportRatingList
+            | Command::UseLanguage(_)
             | Command::Quit => true,
             Command::OpenTournament => false,
             Command::CloseTournament | Command::DeleteTournament => true,
@@ -448,7 +455,10 @@ impl App {
             Command::DeleteTournament => {
                 if let Some(tournament) = self.current_tournament() {
                     self.notice = Some(Notice {
-                        text: format!("¿Borrar el torneo {}?", tournament.name()),
+                        text: tr(
+                            format!("¿Borrar el torneo {}?", tournament.name()),
+                            format!("Delete the tournament {}?", tournament.name()),
+                        ),
                         question: Some(Question::DeleteTournament(tournament.id())),
                     });
                 }
@@ -472,16 +482,19 @@ impl App {
             }
             Command::ImportTrf => {
                 return Ok(choose_file_to_open(
-                    "Importar un torneo TRF",
-                    "Torneo en formato FIDE",
+                    tr("Importar un torneo TRF", "Import a TRF tournament"),
+                    tr("Torneo en formato FIDE", "Tournament in the FIDE format"),
                     &["trf", "trfx", "txt"],
                     Message::ImportFileChosen,
                 ));
             }
             Command::ImportRatingList => {
                 return Ok(choose_file_to_open(
-                    "Importar la lista de Elo de la FIDE",
-                    "Lista combinada de la FIDE",
+                    tr(
+                        "Importar la lista de Elo de la FIDE",
+                        "Import the FIDE rating list",
+                    ),
+                    tr("Lista combinada de la FIDE", "FIDE combined list"),
                     &["zip", "txt"],
                     Message::RatingListChosen,
                 ));
@@ -519,7 +532,10 @@ impl App {
                 if let Some(participant) = self.selected_participant() {
                     let name = labels::participant_name(participant);
                     self.notice = Some(Notice {
-                        text: format!("¿Quitar a {name} del torneo?"),
+                        text: tr(
+                            format!("¿Quitar a {name} del torneo?"),
+                            format!("Remove {name} from the tournament?"),
+                        ),
                         question: Some(Question::RemovePlayer(participant.player_id)),
                     });
                 }
@@ -537,7 +553,10 @@ impl App {
             }
             Command::PublishRound => {
                 let warning = self.broken_rules();
-                let question = "¿Publicar el emparejamiento? Después ya no se podrá deshacer.";
+                let question = tr(
+                    "¿Publicar el emparejamiento? Después ya no se podrá deshacer.",
+                    "Publish the pairing? It cannot be undone afterwards.",
+                );
                 self.notice = Some(Notice {
                     text: format!("{warning} {question}").trim_start().to_string(),
                     question: Some(Question::PublishRound),
@@ -580,10 +599,25 @@ impl App {
                 }
                 return Ok(scroll_to_row(0));
             }
+            Command::UseLanguage(language) => self.use_language(language)?,
             Command::ShowPreviousRound => return Ok(self.show_other_round(-1)),
             Command::ShowNextRound => return Ok(self.show_other_round(1)),
         }
         Ok(Task::none())
+    }
+
+    fn use_language(&mut self, language: Language) -> Result<(), DatabaseError> {
+        self.database.save_language(language)?;
+        language::use_language(language);
+        // The listings that are already calculated have texts
+        if let Some(tournament) = &self.tournament {
+            match &mut self.view {
+                View::RatingChanges(listing) => *listing = export::rating_changes(tournament),
+                View::Crosstable(listing) => *listing = export::crosstable(tournament),
+                View::Players | View::Round(_) | View::Standings(_) => {}
+            }
+        }
+        Ok(())
     }
 
     fn show(&mut self, text: String) {
@@ -751,10 +785,15 @@ impl App {
         }
         if !has_legal_pairing {
             self.notice = Some(Notice {
-                text: "No hay ningún emparejamiento que cumpla las normas, así que decide el \
-                       árbitro principal. ¿Emparejar a los que van seguidos en la clasificación, \
-                       para cambiarlos después a mano?"
-                    .to_string(),
+                text: tr(
+                    "No hay ningún emparejamiento que cumpla las normas, así que decide el \
+                     árbitro principal. ¿Emparejar a los que van seguidos en la clasificación, \
+                     para cambiarlos después a mano?",
+                    "No pairing complies with the rules, so the chief arbiter decides. Pair \
+                     those who are next to each other in the standings, to change them by \
+                     hand later?",
+                )
+                .to_string(),
                 question: Some(Question::PairByHand),
             });
         }
@@ -863,9 +902,15 @@ impl App {
             return self.set_result(number, board, result);
         }
         self.notice = Some(Notice {
-            text: format!(
-                "La ronda {number} ya está cerrada. ¿Cambiar el resultado de la mesa {board} a {}?",
-                labels::result(result)
+            text: tr(
+                format!(
+                    "La ronda {number} ya está cerrada. ¿Cambiar el resultado de la mesa {board} a {}?",
+                    labels::result(result)
+                ),
+                format!(
+                    "Round {number} is already closed. Change the result of board {board} to {}?",
+                    labels::result(result)
+                ),
             ),
             question: Some(Question::ChangeResult(number, board, result)),
         });
@@ -916,7 +961,10 @@ impl App {
         }
         self.selected_player = Some(player.id);
         let name = labels::full_name(&player.last_name, &player.first_name);
-        self.open_new_player(format!("Se ha añadido a {name}."))
+        self.open_new_player(tr(
+            format!("Se ha añadido a {name}."),
+            format!("{name} has been added."),
+        ))
     }
 
     fn open_new_player(&mut self, notice: String) -> Result<Task<Message>, DatabaseError> {
@@ -1002,10 +1050,16 @@ impl App {
             String::new()
         };
         self.show(match result {
-            Ok(()) => format!("Se ha guardado {}. {missing}", file.display())
-                .trim_end()
-                .to_string(),
-            Err(error) => format!("No se ha podido guardar {} ({error}).", file.display()),
+            Ok(()) => tr(
+                format!("Se ha guardado {}. {missing}", file.display()),
+                format!("{} has been saved. {missing}", file.display()),
+            )
+            .trim_end()
+            .to_string(),
+            Err(error) => tr(
+                format!("No se ha podido guardar {} ({error}).", file.display()),
+                format!("{} could not be saved ({error}).", file.display()),
+            ),
         });
     }
 
@@ -1014,9 +1068,9 @@ impl App {
         let content = match std::fs::read(file) {
             Ok(content) => content,
             Err(error) => {
-                self.show(format!(
-                    "No se ha podido leer {} ({error}).",
-                    file.display()
+                self.show(tr(
+                    format!("No se ha podido leer {} ({error}).", file.display()),
+                    format!("{} could not be read ({error}).", file.display()),
                 ));
                 return Ok(Task::none());
             }
@@ -1042,10 +1096,20 @@ impl App {
         self.tournament = Some(tournament);
         self.selected_player = None;
         if !new_players.is_empty() {
-            let players = labels::count(new_players.len(), "jugador nuevo", "jugadores nuevos");
-            self.show(format!(
-                "Se ha importado el torneo con {players}. El archivo no dice el coeficiente K, así \
-                 que en su ficha se ha puesto 20."
+            let players = labels::count(
+                new_players.len(),
+                tr("jugador nuevo", "new player"),
+                tr("jugadores nuevos", "new players"),
+            );
+            self.show(tr(
+                format!(
+                    "Se ha importado el torneo con {players}. El archivo no dice el \
+                     coeficiente K, así que en su ficha se ha puesto 20."
+                ),
+                format!(
+                    "The tournament has been imported with {players}. The file does not have \
+                     the K factor, so it has been set to 20."
+                ),
             ));
         }
         Ok(self.show_most_useful())
@@ -1054,10 +1118,12 @@ impl App {
     /// The list has two million players, so it is read apart to not stop the window.
     fn import_rating_list(&mut self, file: PathBuf) -> Task<Message> {
         self.is_importing_list = true;
-        self.show(
-            "Se está importando la lista de la FIDE. Tarda un poco, pero puedes seguir trabajando."
-                .to_string(),
+        let text = tr(
+            "Se está importando la lista de la FIDE. Tarda un poco, pero puedes seguir \
+             trabajando.",
+            "The FIDE list is being imported. It takes a while, but you can go on working.",
         );
+        self.show(text.to_string());
         let rating_list = self.rating_list.clone();
         let import = async move {
             let result = rating_list.import(&file);
@@ -1098,10 +1164,20 @@ impl App {
             self.tournament = self.database.tournament(id)?;
         }
         self.tournaments = self.database.tournaments()?;
-        let saved = labels::count(updated.len(), "jugador guardado", "jugadores guardados");
-        self.show(format!(
-            "La lista tiene {listed_players} jugadores. Se han puesto sus datos a {saved}, también \
-             en los torneos con la inscripción abierta."
+        let saved = labels::count(
+            updated.len(),
+            tr("jugador guardado", "saved player"),
+            tr("jugadores guardados", "saved players"),
+        );
+        self.show(tr(
+            format!(
+                "La lista tiene {listed_players} jugadores. Se han puesto sus datos a {saved}, \
+                 también en los torneos con la inscripción abierta."
+            ),
+            format!(
+                "The list has {listed_players} players. The data of {saved} has been updated, \
+                 also in the tournaments with the registration open."
+            ),
         ));
         Ok(())
     }
@@ -1175,8 +1251,10 @@ impl App {
     fn view_tournament<'a>(&'a self, tournament: &'a Tournament) -> Element<'a, Message> {
         match (&self.view, self.shown_round()) {
             (View::Standings(rows), _) => standings_table::view(tournament, rows),
-            (View::RatingChanges(listing), _) => listing::view(listing, labels::INITIAL_RATING),
-            (View::Crosstable(listing), _) => listing::view(listing, labels::CROSSTABLE),
+            (View::RatingChanges(listing), _) => {
+                listing::view(listing, labels::initial_rating_note())
+            }
+            (View::Crosstable(listing), _) => listing::view(listing, labels::crosstable_note()),
             (View::Round(_), Some(round)) => {
                 round::view(tournament, round, self.selected_board).map(Message::Round)
             }
@@ -1233,9 +1311,18 @@ fn select_neighbor<T: Copy + PartialEq>(
 /// Opens the dialog of the system to choose where to save.
 fn choose_file(format: ExportFormat, name: &str) -> Task<Message> {
     let (title, kind) = match format {
-        ExportFormat::Excel => ("Exportar a Excel", "Libro de Excel"),
-        ExportFormat::Pdf => ("Exportar a PDF", "Documento PDF"),
-        ExportFormat::Trf => ("Exportar a TRF", "Torneo en formato FIDE"),
+        ExportFormat::Excel => (
+            tr("Exportar a Excel", "Export to Excel"),
+            tr("Libro de Excel", "Excel workbook"),
+        ),
+        ExportFormat::Pdf => (
+            tr("Exportar a PDF", "Export to PDF"),
+            tr("Documento PDF", "PDF document"),
+        ),
+        ExportFormat::Trf => (
+            tr("Exportar a TRF", "Export to TRF"),
+            tr("Torneo en formato FIDE", "Tournament in the FIDE format"),
+        ),
     };
     let extension = format.extension();
     // These characters are not valid in the name of a file on Windows
@@ -1259,7 +1346,7 @@ fn choose_file_to_open(
     let dialog = rfd::AsyncFileDialog::new()
         .set_title(title)
         .add_filter(kind, extensions)
-        .add_filter("Todos los archivos", &["*"])
+        .add_filter(tr("Todos los archivos", "All the files"), &["*"])
         .pick_file();
     Task::perform(dialog, move |file| {
         message(file.map(|file| file.path().to_path_buf()))
@@ -1281,10 +1368,10 @@ fn random_number() -> u64 {
 }
 
 fn view_notice(notice: &Notice) -> Element<'_, Message> {
-    let accept = push_button("Aceptar").on_press(Message::NoticeAccepted);
+    let accept = push_button(tr("Aceptar", "OK")).on_press(Message::NoticeAccepted);
     let cancel = notice
         .question
-        .map(|_| push_button("Cancelar").on_press(Message::NoticeCancelled));
+        .map(|_| push_button(tr("Cancelar", "Cancel")).on_press(Message::NoticeCancelled));
     dialog(
         "Pallas",
         420.0,

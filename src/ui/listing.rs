@@ -5,7 +5,7 @@ use iced::Length::{Fill, Fixed};
 use iced::widget::{column, container, text};
 
 use super::components::{Column, TableRow, scroll_sideways, table};
-use crate::export::{Listing, NAME_COLUMNS};
+use crate::export::{Listing, is_name_column};
 
 const NAME_WIDTH: f32 = 160.0;
 /// What fits in the smallest window
@@ -15,7 +15,7 @@ pub fn view<'a, M: Clone + 'a>(listing: &Listing, note: &'static str) -> Element
     let mut needed_width = 0.0;
     let mut columns = Vec::new();
     for title in &listing.columns {
-        let is_name = NAME_COLUMNS.contains(&title.as_str());
+        let is_name = is_name_column(title);
         let width = if is_name {
             NAME_WIDTH
         } else if title.parse::<u16>().is_ok() {
