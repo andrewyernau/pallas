@@ -15,6 +15,7 @@ pub enum Menu {
     Players,
     Round,
     View,
+    Help,
 }
 
 /// Everything that can be done from the menus.
@@ -67,6 +68,8 @@ pub enum Command {
     ShowPreviousRound,
     ShowNextRound,
     UseLanguage(Language),
+
+    ShowManual,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -77,15 +80,16 @@ pub enum Message {
     Run(Command),
 }
 
-const MENUS: [Menu; 5] = [
+const MENUS: [Menu; 6] = [
     Menu::File,
     Menu::Tournament,
     Menu::Players,
     Menu::Round,
     Menu::View,
+    Menu::Help,
 ];
 const TITLE_WIDTH: f32 = 96.0;
-const MENU_WIDTH: f32 = 330.0;
+const MENU_WIDTH: f32 = 315.0;
 
 impl Menu {
     fn title(self) -> &'static str {
@@ -95,6 +99,7 @@ impl Menu {
             Menu::Players => tr("Jugadores", "Players"),
             Menu::Round => tr("Ronda", "Round"),
             Menu::View => tr("Ver", "View"),
+            Menu::Help => tr("Ayuda", "Help"),
         }
     }
 
@@ -165,6 +170,7 @@ impl Menu {
                     Command::UseLanguage(Language::English),
                 ],
             ],
+            Menu::Help => &[&[Command::ShowManual]],
         }
     }
 }
@@ -242,6 +248,7 @@ impl Command {
             // Each one in its own language, for whoever does not understand the other
             Command::UseLanguage(Language::Spanish) => "Español",
             Command::UseLanguage(Language::English) => "English",
+            Command::ShowManual => tr("Manual de Pallas", "Pallas manual"),
         }
     }
 
@@ -258,6 +265,7 @@ impl Command {
             Command::ShowStandings => "F4",
             Command::ShowRatingChanges => "F5",
             Command::ShowCrosstable => "F6",
+            Command::ShowManual => "F1",
             Command::ShowPreviousRound => tr("Re Pág", "Page Up"),
             Command::ShowNextRound => tr("Av Pág", "Page Down"),
             _ => "",

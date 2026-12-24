@@ -26,6 +26,13 @@ fn the_arbiter_chooses_the_language() {
     assert_eq!(database().language().unwrap(), Some(Language::English));
     assert!(!screen.shows("Archivo"));
 
+    screen.choose("Help", "Pallas manual");
+    screen.click("Results");
+    let mut manual = include_str!("../docs/manual.md").lines();
+    let paragraph = manual.find(|line| line.starts_with("Once the round is published"));
+    assert!(screen.shows(paragraph.unwrap()));
+    screen.click("Close");
+
     screen.choose("File", "New tournament...");
     assert!(screen.shows("Minutes per player"));
     screen.write("tournament-name", "Club championship");
