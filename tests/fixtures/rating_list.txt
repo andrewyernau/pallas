@@ -1,0 +1,5 @@
+ID Number      Name                                                         Fed Sex Tit  WTit OTit           FOA SRtng SGm SK RRtng RGm Rk BRtng BGm BK B-day Flag
+99000001       Nunez Pena, Ana Maria                                        ESP F   WFM  WFM                     2101  9   20 2050  0   20 0     0   0  1994  w   
+99000002       Nunez, Jose                                                  ESP M                                0     0   0  0     0   0  0     0   0  2012      
+99000003       Nunez, Luis                                                  MEX M   IM        FST                2433  4   10 2390  0   20 2401  0   20 0         
+99000004       Onlyname                                                     IND M             SI,FI,LSI,SLI,NAAFM 1500  0   40 0     0   0  1477  0   40 1981  i   

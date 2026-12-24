@@ -27,6 +27,7 @@ pub enum Command {
     ExportToPdf,
     ExportToTrf,
     ImportTrf,
+    ImportRatingList,
     Quit,
 
     EditTournament,
@@ -102,6 +103,7 @@ impl Menu {
                 ],
                 &[Command::ImportTrf, Command::ExportToTrf],
                 &[Command::ExportToExcel, Command::ExportToPdf],
+                &[Command::ImportRatingList],
                 &[Command::DeleteTournament],
                 &[Command::Quit],
             ],
@@ -164,6 +166,7 @@ impl Command {
             Command::ExportToExcel => "Exportar todo a Excel...",
             Command::ExportToPdf => "Exportar esta lista a PDF...",
             Command::ImportTrf => "Importar un torneo TRF...",
+            Command::ImportRatingList => "Importar la lista de Elo de la FIDE...",
             Command::ExportToTrf => "Exportar el torneo a TRF...",
             Command::Quit => "Salir",
             Command::EditTournament => "Datos del torneo...",

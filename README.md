@@ -20,6 +20,12 @@ Download the file for your system from the [latest version](https://github.com/a
 
 The program is not signed yet, so Windows and macOS warn the first time that you open it. On Windows choose "More info" and "Run anyway". On macOS allow it in the privacy and security settings.
 
+## The FIDE rating list
+
+Download `players_list.zip` from the [FIDE page of rating lists](https://ratings.fide.com/download_lists.phtml) and choose it in "Importar la lista de Elo de la FIDE...", in the File menu. It takes a few seconds and you do not have to extract it.
+
+From then on, when you add a player, Pallas offers those of the list while you type the last name or the FIDE ID, and fills in the federation, the title, the ratings and the K factor. When you import the list of another month, the players that you had saved with their FIDE ID get the new ratings, also in the tournaments with the registration still open.
+
 ## Checking and generating tournaments
 
 The download also has `pallas-cli`, a program for the terminal. It pairs again every round of a TRF26 file, calculates the points and the ranks, and shows what is different. It can also play random tournaments with the number of players, the rounds and the results that you choose.
@@ -42,7 +48,7 @@ cd pallas
 cargo run --release
 ```
 
-The players and the tournaments are kept in a single file called `pallas.db`. On Linux it is in `~/.local/share/pallas`, on Windows in `%APPDATA%\Pallas\data` and on macOS in `~/Library/Application Support/Pallas`. Copy that file to make a backup.
+The players and the tournaments are kept in a single file called `pallas.db`. On Linux it is in `~/.local/share/pallas`, on Windows in `%APPDATA%\Pallas\data` and on macOS in `~/Library/Application Support/Pallas`. Copy that file to make a backup. The rating list is in `fide_list.db`, next to it, and you can download it again at any moment.
 
 ## How it is checked
 

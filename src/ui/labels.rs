@@ -1,6 +1,7 @@
 //! Texts that the interface shows for the values of the model.
 
 use crate::common::date::Date;
+use crate::database::RatingListError;
 use crate::engine::pairing::{BrokenRule, PairingError};
 use crate::model::participants::Participant;
 use crate::model::rounds::{ByeKind, GameOutcome, GameResult};
@@ -279,6 +280,19 @@ pub fn broken_rules(tournament: &Tournament, broken: &[BrokenRule]) -> String {
         }
     });
     texts.collect::<Vec<_>>().join(" ")
+}
+
+pub fn rating_list_error(error: &RatingListError) -> String {
+    let reason = match error {
+        RatingListError::NotARatingList => {
+            "ese archivo no es la lista combinada en texto. Es players_list.zip, y se descarga de \
+             ratings.fide.com/download_lists.phtml"
+                .to_string()
+        }
+        RatingListError::InvalidLine(line) => format!("no se entiende la línea {line}"),
+        other => other.to_string(),
+    };
+    format!("No se ha podido importar la lista porque {reason}.")
 }
 
 /// Why a file of another program has not been imported.

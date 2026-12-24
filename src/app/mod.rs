@@ -9,7 +9,7 @@ use iced::widget::{column, container, operation, row, stack, text};
 use iced::{Element, Fill, Subscription, Task};
 
 use crate::common::date::Date;
-use crate::database::{Database, DatabaseError};
+use crate::database::{Database, DatabaseError, RatingList};
 use crate::engine::pairing::{PairingError, broken_rules};
 use crate::engine::standings::{Standing, standings};
 use crate::export::{self, Listing};
@@ -31,6 +31,8 @@ use crate::ui::{
 
 pub struct App {
     database: Database,
+    rating_list: RatingList,
+    is_importing_list: bool,
 
     tournaments: Vec<Tournament>,
     selected_tournament: Option<TournamentId>,
@@ -113,6 +115,9 @@ pub enum Message {
     /// None when the dialog to choose the file was cancelled
     ExportFileChosen(ExportFormat, Option<PathBuf>),
     ImportFileChosen(Option<PathBuf>),
+    RatingListChosen(Option<PathBuf>),
+    /// How many players it has, or why it could not be imported
+    RatingListImported(Result<usize, String>),
     NoticeAccepted,
     NoticeCancelled,
     FocusNext,
@@ -123,10 +128,12 @@ pub enum Message {
 }
 
 impl App {
-    pub fn new(database: Database) -> Result<Self, DatabaseError> {
+    pub fn new(database: Database, rating_list: RatingList) -> Result<Self, DatabaseError> {
         Ok(App {
             tournaments: database.tournaments()?,
             database,
+            rating_list,
+            is_importing_list: false,
             selected_tournament: None,
             tournament: None,
             view: View::Players,
@@ -239,7 +246,11 @@ impl App {
 
             Message::ExportFileChosen(format, Some(file)) => self.export(format, file),
             Message::ImportFileChosen(Some(file)) => return self.import(&file),
-            Message::ExportFileChosen(_, None) | Message::ImportFileChosen(None) => {}
+            Message::RatingListChosen(Some(file)) => return Ok(self.import_rating_list(file)),
+            Message::ExportFileChosen(_, None)
+            | Message::ImportFileChosen(None)
+            | Message::RatingListChosen(None) => {}
+            Message::RatingListImported(result) => self.finish_rating_list(result)?,
 
             Message::NoticeAccepted => {
                 let question = self.notice.take().and_then(|notice| notice.question);
@@ -312,6 +323,9 @@ impl App {
         if let Command::NewTournament | Command::ImportTrf | Command::Quit = command {
             return true;
         }
+        if command == Command::ImportRatingList {
+            return !self.is_importing_list;
+        }
         let Some(tournament) = &self.tournament else {
             return matches!(command, Command::OpenTournament | Command::DeleteTournament)
                 && self.selected_tournament.is_some();
@@ -323,7 +337,10 @@ impl App {
         let is_in_progress = status == TournamentStatus::InProgress;
         let last_round = tournament.rounds().last().map(|round| round.status);
         match command {
-            Command::NewTournament | Command::ImportTrf | Command::Quit => true,
+            Command::NewTournament
+            | Command::ImportTrf
+            | Command::ImportRatingList
+            | Command::Quit => true,
             Command::OpenTournament => false,
             Command::CloseTournament | Command::DeleteTournament => true,
             Command::ExportToExcel | Command::ExportToPdf | Command::ExportToTrf => true,
@@ -417,7 +434,22 @@ impl App {
                     return Ok(choose_file(ExportFormat::Trf, tournament.name()));
                 }
             }
-            Command::ImportTrf => return Ok(choose_file_to_import()),
+            Command::ImportTrf => {
+                return Ok(choose_file_to_open(
+                    "Importar un torneo TRF",
+                    "Torneo en formato FIDE",
+                    &["trf", "trfx", "txt"],
+                    Message::ImportFileChosen,
+                ));
+            }
+            Command::ImportRatingList => {
+                return Ok(choose_file_to_open(
+                    "Importar la lista de Elo de la FIDE",
+                    "Lista combinada de la FIDE",
+                    &["zip", "txt"],
+                    Message::RatingListChosen,
+                ));
+            }
             Command::Quit => return Ok(iced::exit()),
 
             Command::EditTournament => {
@@ -823,6 +855,7 @@ impl App {
                 self.database.next_player_id()?,
                 tournament.config().time_control.category,
                 self.database.players()?,
+                self.rating_list.clone(),
                 notice,
             );
             self.form = Some(Form::Player(form));
@@ -836,7 +869,12 @@ impl App {
         };
         if let Some(player) = self.player(id)? {
             let category = tournament.config().time_control.category;
-            let form = PlayerForm::edit(player, category, self.database.players()?);
+            let form = PlayerForm::edit(
+                player,
+                category,
+                self.database.players()?,
+                self.rating_list.clone(),
+            );
             self.form = Some(Form::Player(form));
         }
         Ok(operation::focus(LAST_NAME_INPUT))
@@ -930,6 +968,61 @@ impl App {
             ));
         }
         Ok(self.show_most_useful())
+    }
+
+    /// The list has two million players, so it is read apart to not stop the window.
+    fn import_rating_list(&mut self, file: PathBuf) -> Task<Message> {
+        self.is_importing_list = true;
+        self.show(
+            "Se está importando la lista de la FIDE. Tarda un poco, pero puedes seguir trabajando."
+                .to_string(),
+        );
+        let rating_list = self.rating_list.clone();
+        let import = async move {
+            let result = rating_list.import(&file);
+            result.map_err(|error| labels::rating_list_error(&error))
+        };
+        Task::perform(import, Message::RatingListImported)
+    }
+
+    /// Puts the new ratings to the saved players, also in the tournaments that are still open
+    /// to registrations.
+    fn finish_rating_list(&mut self, result: Result<usize, String>) -> Result<(), DatabaseError> {
+        self.is_importing_list = false;
+        let listed_players = match result {
+            Ok(listed_players) => listed_players,
+            Err(error) => {
+                self.show(error);
+                return Ok(());
+            }
+        };
+        let mut updated = Vec::new();
+        for mut player in self.database.players()? {
+            let listed = player.fide_id.map(|id| self.rating_list.player(id));
+            match listed {
+                Some(Ok(Some(listed))) => {
+                    listed.update(&mut player);
+                    updated.push(player);
+                }
+                Some(Err(error)) => {
+                    self.show(labels::rating_list_error(&error));
+                    return Ok(());
+                }
+                Some(Ok(None)) | None => {}
+            }
+        }
+        self.database.update_players(&updated)?;
+        let open_tournament = self.tournament.as_ref().map(Tournament::id);
+        if let Some(id) = open_tournament {
+            self.tournament = self.database.tournament(id)?;
+        }
+        self.tournaments = self.database.tournaments()?;
+        let saved = labels::count(updated.len(), "jugador guardado", "jugadores guardados");
+        self.show(format!(
+            "La lista tiene {listed_players} jugadores. Se han puesto sus datos a {saved}, también \
+             en los torneos con la inscripción abierta."
+        ));
+        Ok(())
     }
 
     /// Iced does not move the focus with the Tab key by itself.
@@ -1061,14 +1154,19 @@ fn choose_file(format: ExportFormat, name: &str) -> Task<Message> {
     })
 }
 
-fn choose_file_to_import() -> Task<Message> {
+fn choose_file_to_open(
+    title: &str,
+    kind: &str,
+    extensions: &[&str],
+    message: fn(Option<PathBuf>) -> Message,
+) -> Task<Message> {
     let dialog = rfd::AsyncFileDialog::new()
-        .set_title("Importar un torneo TRF")
-        .add_filter("Torneo en formato FIDE", &["trf", "trfx", "txt"])
+        .set_title(title)
+        .add_filter(kind, extensions)
         .add_filter("Todos los archivos", &["*"])
         .pick_file();
-    Task::perform(dialog, |file| {
-        Message::ImportFileChosen(file.map(|file| file.path().to_path_buf()))
+    Task::perform(dialog, move |file| {
+        message(file.map(|file| file.path().to_path_buf()))
     })
 }
 
