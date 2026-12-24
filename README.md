@@ -8,7 +8,7 @@ Pallas is young and FIDE has not endorsed it. Until it does, check with your fed
 
 ## The rules it follows
 
-The rounds are paired with the FIDE (Dutch) system in force since February 2026 (C.04.3), with the Baku acceleration as an option (C.04.7). Round robins, single or double, follow the Berger tables (C.05), and the numbers of the players can be drawn by lots or follow the rating. The standings can use all the individual tie-breaks of C.07, and there is a listing with the rating changes of B.02. A tournament file from before 2026 can also be imported.
+The rounds are paired with the FIDE (Dutch) system in force since February 2026 (C.04.3), with the Baku acceleration as an option (C.04.7). Round robins, single or double, follow the Berger tables (C.05), and the numbers of the players can be drawn by lots or follow the rating. The standings can use all the individual tie-breaks of C.07, and there are listings with the rating changes of B.02 and with the crosstable of a round robin. A tournament file from before 2026 can also be imported.
 
 The exported file has what FIDE asks for in the report of a rated tournament, with the arbiters, the date of each round, and the sex and the date of birth of the players. When something is missing, Pallas tells you after exporting it.
 

@@ -212,6 +212,10 @@ pub fn bye_points(policy: ByePolicy, kind: ByeKind) -> HalfPoints {
     }
 }
 
+/// Below the crosstable of a round robin
+pub const CROSSTABLE: &str = "Los resultados son los del jugador de la fila. Las partidas de quien \
+    se retira antes de la mitad no suman puntos.";
+
 /// Below the rating changes
 pub const INITIAL_RATING: &str = "La FIDE publica el Elo inicial a partir de 5 partidas, que \
     pueden ser de varios torneos, y si llega a 1400.";

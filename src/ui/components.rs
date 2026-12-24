@@ -94,6 +94,17 @@ pub fn scroll<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Scrollable<'a, M
         .style(theme::scroll)
 }
 
+/// For content that is wider than the window. It fills the height that is left.
+pub fn scroll_sideways<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
+    let bar = scrollable::Scrollbar::new().width(14).scroller_width(14);
+    scrollable(content)
+        .direction(scrollable::Direction::Horizontal(bar.spacing(4)))
+        .width(Fill)
+        .height(Fill)
+        .style(theme::scroll)
+        .into()
+}
+
 /// A control with its label on the left and, if there is one, the error below.
 pub fn field<'a, M: 'a>(
     label: &'a str,

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::engine::history::points_after;
+use crate::engine::history::{Outcome, RecordKind, history, points_after};
 use crate::engine::rating::{RatingReport, rating_report};
 use crate::engine::standings;
 use crate::model::participants::{Participant, ParticipantId};
@@ -42,11 +42,15 @@ impl fmt::Display for Cell {
     }
 }
 
-/// The players, every round, the standings and the rating changes.
+/// The players, every round, the crosstable of a round robin, the standings and the rating
+/// changes.
 pub fn all_listings(tournament: &Tournament) -> Vec<Listing> {
     let mut listings = vec![players(tournament)];
     listings.extend(tournament.rounds().iter().map(|r| round(tournament, r)));
     if !tournament.rounds().is_empty() {
+        if tournament.config().pairing_system.is_round_robin() {
+            listings.push(crosstable(tournament));
+        }
         listings.push(standings(tournament));
         listings.push(rating_changes(tournament));
     }
@@ -192,6 +196,67 @@ pub fn standings(tournament: &Tournament) -> Listing {
         columns,
         rows,
     }
+}
+
+/// The result of everybody against everybody in a round robin. It has all the games, also those
+/// that do not count in the standings because somebody left too early.
+pub fn crosstable(tournament: &Tournament) -> Listing {
+    let participants = tournament.participants();
+    let standings = standings::standings(tournament, &tournament.config().tie_breaks);
+
+    let mut columns = titles(&["N.º", "Nombre", "Elo"]);
+    columns.extend(participants.iter().map(|p| p.pairing_number.to_string()));
+    columns.extend(titles(&["Puntos", "Puesto"]));
+
+    let mut rows = Vec::new();
+    for participant in participants {
+        let mut row = vec![
+            number(participant.pairing_number),
+            name(participant),
+            optional(participant.rating_at_start.map(|rating| rating.0)),
+        ];
+        for opponent in participants {
+            row.push(if opponent.id == participant.id {
+                text("X")
+            } else {
+                text(&results_against(tournament, participant.id, opponent.id))
+            });
+        }
+        let standing = standings.iter().find(|s| s.participant == participant.id);
+        row.push(standing.map_or(Cell::Empty, |s| Cell::Points(s.points)));
+        row.push(standing.map_or(Cell::Empty, |s| Cell::Number(s.rank as f64)));
+        rows.push(row);
+    }
+    Listing {
+        name: "Cuadro".to_string(),
+        title: "Cuadro de resultados".to_string(),
+        columns,
+        rows,
+    }
+}
+
+/// In the order of the rounds. There are two in a double round robin.
+fn results_against(
+    tournament: &Tournament,
+    participant: ParticipantId,
+    opponent: ParticipantId,
+) -> String {
+    let mut results = Vec::new();
+    for record in history(tournament, participant) {
+        if record.opponent == Some(opponent) {
+            results.push(match record.kind {
+                RecordKind::Played { outcome, .. } => match outcome {
+                    Outcome::Win => "1",
+                    Outcome::Draw => "½",
+                    Outcome::Loss => "0",
+                },
+                RecordKind::ForfeitWin => "+",
+                RecordKind::ForfeitLoss => "-",
+                _ => continue,
+            });
+        }
+    }
+    results.join(" ")
 }
 
 /// What the tournament changes in the rating of each player, or the first rating of those who

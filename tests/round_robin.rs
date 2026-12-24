@@ -8,6 +8,7 @@ use common::{started_tournament, test_config, test_player, tie_break_differences
 use pallas::common::date::Date;
 use pallas::engine::rating::{RatingReport, rating_report};
 use pallas::engine::standings::standings;
+use pallas::export::{Listing, crosstable, write_excel, write_pdf};
 use pallas::generator::{Settings, generate};
 use pallas::model::participants::ParticipantId;
 use pallas::model::players::PlayerId;
@@ -164,7 +165,7 @@ fn finished_without(player: ParticipantId, rounds_before_leaving: usize) -> Tour
 
 #[test]
 fn the_games_of_who_leaves_early_do_not_count() {
-    // Player 1 wins 1-6 and 1-2 at home in the rounds 1 and 3
+    // Player 1 has white and wins against 6 and 2 in the first two rounds
     let tournament = finished_without(ParticipantId(1), 2);
     assert!(!tournament.counts_in_standings(ParticipantId(1)));
     let last = table(&tournament)[0];
@@ -273,4 +274,46 @@ fn an_unfinished_file_has_to_follow_the_tables() {
         .replace("     1 b 0", "     1 w 1");
     assert_ne!(text, changed);
     assert_eq!(read(&changed).unwrap_err(), TrfError::NotInBergerTables(1));
+}
+
+fn cells(listing: &Listing) -> Vec<String> {
+    let rows = listing.rows.iter();
+    rows.map(|row| {
+        let cells: Vec<String> = row.iter().map(ToString::to_string).collect();
+        cells[3..].join("|") // without the number, the name and the rating
+    })
+    .collect()
+}
+
+#[test]
+fn the_crosstable_has_every_game() {
+    let mut tournament = started(PairingSystem::DoubleRoundRobin, 3);
+    assert_eq!(cells(&crosstable(&tournament))[0], "X|||0|1");
+    while tournament.status() == TournamentStatus::InProgress {
+        play_round(&mut tournament);
+    }
+    let table = crosstable(&tournament);
+    assert_eq!(table.columns[3..], ["1", "2", "3", "Puntos", "Puesto"]);
+    // White always wins, so everybody wins once and loses once against each opponent
+    assert_eq!(
+        cells(&table),
+        ["X|1 0|0 1|2|1", "0 1|X|1 0|2|1", "1 0|0 1|X|2|1"]
+    );
+}
+
+#[test]
+fn the_crosstable_keeps_the_games_that_do_not_count() {
+    let tournament = finished_without(ParticipantId(1), 2);
+    // The two wins are there, but not their points
+    assert_eq!(cells(&crosstable(&tournament))[0], "X|1|-|-|-|1|0|6");
+}
+
+#[test]
+fn exports_the_crosstable_of_the_largest_round_robin() {
+    let mut tournament = started(PairingSystem::DoubleRoundRobin, LARGEST_ROUND_ROBIN);
+    play_round(&mut tournament);
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("listing");
+    write_pdf("Liga", &crosstable(&tournament), &file).unwrap();
+    write_excel(&tournament, &file).unwrap();
 }
