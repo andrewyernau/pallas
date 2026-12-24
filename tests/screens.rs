@@ -6,7 +6,9 @@ mod screen;
 use std::path::Path;
 
 use pallas::app::{ExportFormat, Message};
+use pallas::common::date::Date;
 use pallas::database::{Database, RatingList};
+use pallas::model::players::Birth;
 use pallas::model::rounds::{GameOutcome, GameResult};
 use pallas::model::tournaments::{GameCategory, TournamentStatus};
 use pallas::ui::menu::{self, Command};
@@ -524,4 +526,84 @@ fn the_fide_list_fills_the_form_and_updates_the_players() {
     let expected = [("Nunez", 2433, Some(10)), ("Núñez Peña", 2101, Some(20))];
     assert_eq!(data, expected);
     assert!(screen.shows("2101"));
+}
+
+#[test]
+fn completes_the_report_for_fide() {
+    let file = TemporaryFile::new();
+    let mut screen = Screen::open(file.database());
+    create_tournament(&mut screen, "Social");
+    change_form(
+        &mut screen,
+        tournament_form::Message::FideRatedToggled(true),
+    );
+    screen.choose("Torneo", "Datos para el informe FIDE...");
+    screen.write("report-city", "Cadiz");
+    screen.write("report-federation", "es");
+    screen.click("Aceptar");
+    assert!(screen.shows("La federación son tres letras, como ESP."));
+    screen.write("report-federation", "p");
+    screen.write("report-deputies", "Soler, Luis; Vidal, Eva");
+    screen.click("Aceptar");
+
+    let saved = &file.database().tournaments().unwrap()[0];
+    assert_eq!(saved.location().city, "Cadiz");
+    assert_eq!(saved.report().federation, "ESP");
+    assert_eq!(
+        saved.report().deputy_arbiters,
+        ["Soler, Luis", "Vidal, Eva"]
+    );
+    // A tournament of one day has all its rounds on that day
+    assert_eq!(saved.report().round_dates, [saved.start_date(); 7]);
+
+    let exported = file.0.path().join("social.trf");
+    screen.send(vec![Message::ExportFileChosen(
+        ExportFormat::Trf,
+        Some(exported.clone()),
+    )]);
+    assert!(screen.shows(&format!(
+        "Se ha guardado {}. Para enviarlo a la FIDE falta el árbitro principal, terminar las \
+         rondas.",
+        exported.display()
+    )));
+}
+
+#[test]
+fn completes_a_player_after_the_start() {
+    let file = TemporaryFile::new();
+    let mut screen = Screen::open(file.database());
+    create_tournament(&mut screen, "Social");
+    let rounds = tournament_form::Message::Typed(tournament_form::Input::Rounds, "1".to_string());
+    change_form(&mut screen, rounds);
+    screen.choose("Jugadores", "Añadir jugador...");
+    add_player(&mut screen, "Ruiz", "Ana", "1850");
+    add_player(&mut screen, "Soler", "Luis", "");
+    screen.click("Cerrar");
+    screen.choose("Torneo", "Cerrar inscripción");
+    screen.choose("Torneo", "Empezar torneo...");
+    screen.click("Blancas");
+    screen.choose("Ver", "Lista de jugadores");
+
+    let ruiz = file.database().tournaments().unwrap()[0].participants()[0].player_id;
+    screen.send(vec![Message::Participants(participants::Message::Edit(
+        ruiz,
+    ))]);
+    assert!(screen.shows("En este torneo ya no cambian el Elo ni el título."));
+    // With every explanation at the same time, the buttons are still inside the window
+    screen.write("player-federation", "e");
+    screen.write("player-fide-id", "x");
+    screen.write("player-birth", "18/5");
+    screen.click("Aceptar");
+    assert!(screen.shows("Escribe la fecha como 31/12/1990, o solo el año."));
+    screen.click("Cancelar");
+
+    screen.send(vec![Message::Participants(participants::Message::Edit(
+        ruiz,
+    ))]);
+    screen.write("player-birth", "18/05/1990");
+    screen.click("Aceptar");
+    let tournament = &file.database().tournaments().unwrap()[0];
+    let birth = Date::new(1990, 5, 18).map(Birth::Date);
+    assert_eq!(tournament.participants()[0].birth, birth);
+    assert_eq!(file.database().players().unwrap()[0].birth, birth);
 }

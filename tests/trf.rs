@@ -11,10 +11,10 @@ use pallas::common::date::Date;
 use pallas::engine::pairing::pair_round;
 use pallas::engine::standings::standings;
 use pallas::model::participants::{ParticipantId, ParticipantStatus};
-use pallas::model::players::{Player, PlayerId, Title};
+use pallas::model::players::{Birth, Player, PlayerId, Sex, Title};
 use pallas::model::rounds::{ByeKind, Color, GameOutcome, GameResult, RoundStatus};
 use pallas::model::tournaments::*;
-use pallas::trf::{ImportedTournament, TrfError, TrfFile, write};
+use pallas::trf::{ImportedTournament, MissingData, TrfError, TrfFile, missing_data, write};
 
 fn read_with(content: &[u8], players: &[Player]) -> Result<ImportedTournament, TrfError> {
     let today = Date::new(2026, 12, 24).unwrap();
@@ -173,7 +173,6 @@ fn a_tournament_without_rounds_keeps_its_registration_open() {
         "Open de Navidad".to_string(),
         Location {
             city: "Cádiz".to_string(),
-            country: "ESP".to_string(),
             ..Location::default()
         },
         Date::new(2026, 12, 20).unwrap(),
@@ -186,13 +185,29 @@ fn a_tournament_without_rounds_keeps_its_registration_open() {
     player.title = Some(Title::InternationalMaster);
     player.fide_id = Some(2_200_001);
     player.federation = Some("ESP".to_string());
+    player.sex = Some(Sex::Male);
+    player.birth = Date::new(1990, 5, 18).map(Birth::Date);
     original.register(&player).unwrap();
-    original.register(&test_player(2, None)).unwrap();
+    let mut unrated = test_player(2, None);
+    unrated.sex = Some(Sex::Female);
+    unrated.birth = Some(Birth::Year(2015));
+    original.register(&unrated).unwrap();
+    let day = |day| Date::new(2026, 12, day).unwrap();
+    let report = ReportData {
+        federation: "ESP".to_string(),
+        chief_arbiter: "Ruiz, Ana".to_string(),
+        deputy_arbiters: vec!["Soler, Luis".to_string(), "Vidal, Eva".to_string()],
+        round_dates: vec![day(20), day(21), day(21), day(22), day(23)],
+    };
+    original
+        .set_report("Cádiz".to_string(), report.clone())
+        .unwrap();
 
     let mut imported = read(&write(&original)).unwrap();
     assert_eq!(imported.status(), TournamentStatus::Draft);
     assert_eq!(imported.name(), "Open de Navidad");
     assert_eq!(imported.location().city, "Cádiz");
+    assert_eq!(imported.report(), &report);
     assert_eq!(imported.start_date(), original.start_date());
     assert_eq!(imported.end_date(), original.end_date());
     let config = imported.config();
@@ -205,10 +220,48 @@ fn a_tournament_without_rounds_keeps_its_registration_open() {
     assert_eq!(participant.title, player.title);
     assert_eq!(participant.fide_id, player.fide_id);
     assert_eq!(participant.federation, player.federation);
+    assert_eq!(participant.sex, player.sex);
+    assert_eq!(participant.birth, player.birth);
+    assert_eq!(imported.participants()[1].sex, unrated.sex);
+    assert_eq!(imported.participants()[1].birth, unrated.birth);
     assert_eq!(participant.status, ParticipantStatus::Active);
     assert_eq!(participant.k_factor, None);
     assert_eq!(imported.participants()[1].rating_at_start, None);
     imported.register(&test_player(3, Some(2000))).unwrap();
+}
+
+/// The positions of the document, from the first column.
+#[test]
+fn writes_the_report_in_its_columns() {
+    let mut tournament = tournament_in_progress();
+    let mut player = test_player(1, Some(2400));
+    player.fide_id = Some(2_200_001);
+    player.sex = Some(Sex::Female);
+    player.birth = Some(Birth::Year(1990));
+    tournament.update_personal_data(&player).unwrap();
+    let report = ReportData {
+        federation: "ESP".to_string(),
+        chief_arbiter: "Ruiz, Ana".to_string(),
+        deputy_arbiters: Vec::new(),
+        round_dates: vec![Date::new(2026, 12, 24).unwrap(); 4],
+    };
+    let before = missing_data(&tournament);
+    tournament.set_report("Cádiz".to_string(), report).unwrap();
+
+    let text = write(&tournament);
+    let line = |start: &str| text.lines().find(|line| line.starts_with(start)).unwrap();
+    assert_eq!(line("102"), "102 Ruiz, Ana");
+    assert_eq!(&line("132")[91..99], "26/12/24");
+    assert_eq!(&line("132")[121..129], "26/12/24");
+    let player = line("001    1");
+    assert_eq!(&player[9..10], "w");
+    assert_eq!(&player[57..68], "    2200001");
+    assert_eq!(&player[69..79], "1990/00/00");
+
+    use MissingData::*;
+    let of_players = [FideIds(5), Sexes(5), BirthDates(5), Results];
+    assert_eq!(missing_data(&tournament), of_players);
+    assert_eq!(before[..4], [City, Federation, ChiefArbiter, RoundDates]);
 }
 
 /// Makes a line of a player with some cells.

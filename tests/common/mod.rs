@@ -129,6 +129,8 @@ pub fn test_player(number: u32, rating: Option<u16>) -> Player {
         first_name: "Test".to_string(),
         last_name: format!("Player{number:04}"),
         national_id: None,
+        sex: None,
+        birth: None,
         fide_id: None,
         federation: None,
         title: None,

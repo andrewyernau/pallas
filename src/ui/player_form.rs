@@ -7,13 +7,13 @@ use iced::widget::{button, column, container, row, text};
 use super::components::{Choice, choice_list, dialog, field, input, push_button};
 use super::{labels, theme};
 use crate::database::{ListedPlayer, RatingList};
-use crate::model::players::{ListedRating, Player, PlayerId, Rating, Title};
-use crate::model::tournaments::{GameCategory, Tournament};
+use crate::model::players::{ListedRating, Player, PlayerId, Rating, Sex, Title};
+use crate::model::tournaments::{GameCategory, Tournament, TournamentStatus};
 
 pub const LAST_NAME_INPUT: &str = "player-last-name";
 
 /// Known players offered while the last name is typed
-const MAXIMUM_SUGGESTIONS: usize = 5;
+const MAXIMUM_SUGGESTIONS: usize = 3;
 
 /// The most common one, for players below 2400 with at least 30 games
 const DEFAULT_K_FACTOR: u8 = 20;
@@ -38,6 +38,8 @@ pub struct PlayerForm {
     title: Option<Title>,
     federation: String,
     fide_id: String,
+    sex: Option<Sex>,
+    birth: String,
 
     errors: Vec<(Input, String)>,
     /// Who has just been added
@@ -51,6 +53,7 @@ pub enum Input {
     Rating,
     Federation,
     FideId,
+    Birth,
 }
 
 #[derive(Debug, Clone)]
@@ -58,6 +61,7 @@ pub enum Message {
     Typed(Input, String),
     KFactorChosen(u8),
     TitleChosen(Option<Title>),
+    SexChosen(Option<Sex>),
     AddKnown(PlayerId),
     /// Copy the data of the FIDE list to the form
     Fill(Box<ListedPlayer>),
@@ -88,6 +92,8 @@ impl PlayerForm {
             first_name: String::new(),
             last_name: String::new(),
             national_id: None,
+            sex: None,
+            birth: None,
             fide_id: None,
             federation: None,
             title: None,
@@ -122,6 +128,8 @@ impl PlayerForm {
             title: player.title,
             federation: player.federation.clone().unwrap_or_default(),
             fide_id: player.fide_id.map_or(String::new(), |id| id.to_string()),
+            sex: player.sex,
+            birth: player.birth.map_or(String::new(), labels::birth),
             errors: Vec::new(),
             notice: String::new(),
             player,
@@ -138,15 +146,17 @@ impl PlayerForm {
                     Input::Rating => self.rating = value,
                     Input::Federation => self.federation = value.to_uppercase(),
                     Input::FideId => self.fide_id = value,
+                    Input::Birth => self.birth = value,
                 }
                 match input {
                     Input::LastName | Input::FirstName => self.search_by_name(),
                     Input::FideId => self.search_by_fide_id(),
-                    Input::Rating | Input::Federation => {}
+                    Input::Rating | Input::Federation | Input::Birth => {}
                 }
             }
             Message::KFactorChosen(k_factor) => self.k_factor = k_factor,
             Message::TitleChosen(title) => self.title = title,
+            Message::SexChosen(sex) => self.sex = sex,
             Message::Fill(listed) => self.fill(&listed),
             Message::AddKnown(id) => return Action::AddKnown(id),
             Message::Cancel => return Action::Cancel,
@@ -198,6 +208,8 @@ impl PlayerForm {
         self.title = listed.title;
         self.federation = listed.federation.clone();
         self.fide_id = listed.fide_id.to_string();
+        self.sex = self.player.sex;
+        self.birth = self.player.birth.map_or(String::new(), labels::birth);
         self.listed_players.clear();
         self.errors.clear();
     }
@@ -218,14 +230,18 @@ impl PlayerForm {
         }
 
         let federation = self.federation.trim().to_string();
-        let is_code = federation.len() == 3 && federation.chars().all(|c| c.is_ascii_uppercase());
-        if !federation.is_empty() && !is_code {
+        if !federation.is_empty() && !labels::is_federation(&federation) {
             errors.push((Input::Federation, "Son tres letras, como ESP.".to_string()));
         }
 
         let fide_id: Option<u32> = self.fide_id.trim().parse().ok().filter(|&id| id > 0);
         if !self.fide_id.trim().is_empty() && fide_id.is_none() {
             errors.push((Input::FideId, "El ID FIDE solo tiene números.".to_string()));
+        }
+        let birth = labels::read_birth(&self.birth);
+        if !self.birth.trim().is_empty() && birth.is_none() {
+            let error = "Escribe la fecha como 31/12/1990, o solo el año.";
+            errors.push((Input::Birth, error.to_string()));
         }
         let owner = self.known_players.iter().find(|known| {
             fide_id.is_some() && known.fide_id == fide_id && known.id != self.player.id
@@ -245,6 +261,8 @@ impl PlayerForm {
         player.fide_id = fide_id;
         player.federation = (!federation.is_empty()).then_some(federation);
         player.title = self.title;
+        player.sex = self.sex;
+        player.birth = birth;
         let listed = rating.map(|rating| ListedRating {
             rating: Rating(rating),
             k_factor: self.k_factor,
@@ -278,6 +296,12 @@ impl PlayerForm {
             GameCategory::Blitz => "Elo relámpago",
         };
         let k_factors = [40, 20, 10].map(|k| Choice::new(k, k.to_string())).to_vec();
+        let has_started = tournament.status() != TournamentStatus::Draft;
+        let sexes = vec![
+            Choice::new(None, "Sin indicar"),
+            Choice::new(Some(Sex::Male), "Hombre"),
+            Choice::new(Some(Sex::Female), "Mujer"),
+        ];
         let mut titles = vec![Choice::new(None, "Sin título")];
         titles.extend(Title::ALL.map(|title| Choice::new(Some(title), title.abbreviation())));
 
@@ -315,7 +339,17 @@ impl PlayerForm {
                 &self.federation
             ),
             self.typed("ID FIDE", "player-fide-id", Input::FideId, &self.fide_id),
-            text(&self.notice),
+            field(
+                "Sexo",
+                choice_list(sexes, Some(&self.sex), Message::SexChosen).width(110),
+                None
+            ),
+            self.typed("Nacimiento", "player-birth", Input::Birth, &self.birth),
+            text(if has_started && !self.is_new {
+                "En este torneo ya no cambian el Elo ni el título."
+            } else {
+                &self.notice
+            }),
         ]
         .spacing(6);
 

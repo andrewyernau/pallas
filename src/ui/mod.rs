@@ -5,6 +5,7 @@ pub mod labels;
 pub mod menu;
 pub mod participants;
 pub mod player_form;
+pub mod report_form;
 pub mod round;
 pub mod standings;
 pub mod start_form;

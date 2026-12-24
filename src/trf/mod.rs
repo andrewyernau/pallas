@@ -7,6 +7,7 @@
 mod build;
 mod check;
 mod parse;
+mod report;
 mod write;
 
 use std::fmt;
@@ -16,6 +17,7 @@ use crate::model::tournaments::ValidationProblem;
 pub use build::ImportedTournament;
 pub use check::{Difference, Report, check};
 pub use parse::TrfFile;
+pub use report::{MissingData, missing_data};
 pub use write::write;
 
 /// Codes of the pairing systems that Pallas has (annex ETT26)

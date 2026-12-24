@@ -1,5 +1,8 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
+use crate::common::date::Date;
 use crate::model::tournaments::GameCategory;
 
 /// The person, independent of any tournament.
@@ -65,12 +68,57 @@ impl Title {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Sex {
+    Male,
+    Female,
+}
+
+/// The rating list only has the year, and the report of a tournament wants the whole date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Birth {
+    Year(u16),
+    Date(Date),
+}
+
+impl Birth {
+    /// Reads what `Display` writes.
+    pub fn parse(text: &str) -> Option<Birth> {
+        let mut numbers = text.split('/');
+        let year: u16 = numbers.next()?.parse().ok()?;
+        let month = numbers.next()?.parse().ok()?;
+        let day = numbers.next()?.parse().ok()?;
+        if numbers.next().is_some() || year < 1900 {
+            return None;
+        }
+        if (month, day) == (0, 0) {
+            return Some(Birth::Year(year));
+        }
+        Date::new(year.into(), month, day).map(Birth::Date)
+    }
+}
+
+/// `1990/05/18`, or `1990/00/00` when only the year is known, as in the files of FIDE.
+impl fmt::Display for Birth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Birth::Year(year) => write!(f, "{year:04}/00/00"),
+            Birth::Date(date) => {
+                let (year, month, day) = (date.year(), date.month(), date.day());
+                write!(f, "{year:04}/{month:02}/{day:02}")
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Player {
     pub id: PlayerId,
     pub first_name: String,
     pub last_name: String,
     pub national_id: Option<String>, // DNI, passport...
+    pub sex: Option<Sex>,
+    pub birth: Option<Birth>,
 
     // Mandatory only for FIDE rated tournaments -> checked when going Draft -> Ready
     pub fide_id: Option<u32>,

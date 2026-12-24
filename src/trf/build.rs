@@ -11,7 +11,7 @@ use crate::model::rounds::{
     BoardNumber, ByeAssignment, ByeKind, Color, GameOutcome, GameResult, Pairing,
 };
 use crate::model::tournaments::{
-    AccelerationSystem, ByePolicy, Location, PairingSystem, RatingConfig, Tournament,
+    AccelerationSystem, ByePolicy, Location, PairingSystem, RatingConfig, ReportData, Tournament,
     TournamentConfig, TournamentId,
 };
 
@@ -36,20 +36,27 @@ impl TrfFile {
     ) -> Result<ImportedTournament, TrfError> {
         self.check_players()?;
         let config = self.config()?;
-        let location = Location {
-            country: self.country.clone(),
-            city: self.city.clone(),
-            ..Location::default()
-        };
         let end_date = self.end_date.unwrap_or(self.start_date);
         let mut tournament = Tournament::new(
             id,
             self.name.clone(),
-            location,
+            Location::default(),
             self.start_date,
             end_date,
             config,
         );
+
+        tournament
+            .set_report(
+                self.city.clone(),
+                ReportData {
+                    federation: self.federation.clone(),
+                    chief_arbiter: self.chief_arbiter.clone(),
+                    deputy_arbiters: self.deputy_arbiters.clone(),
+                    round_dates: self.round_dates.clone(),
+                },
+            )
+            .expect("the tournament is not archived");
 
         let (participants, new_players) = self.participants(known_players, first_new_player);
         tournament.import_participants(participants);
@@ -162,6 +169,8 @@ impl TrfFile {
                         first_name: line.first_name.clone(),
                         last_name: line.last_name.clone(),
                         national_id: None,
+                        sex: line.sex,
+                        birth: line.birth,
                         fide_id: line.fide_id,
                         federation: line.federation.clone(),
                         title: line.title,
@@ -187,6 +196,8 @@ impl TrfFile {
                 first_name: line.first_name.clone(),
                 fide_id: line.fide_id,
                 federation: line.federation.clone(),
+                sex: line.sex,
+                birth: line.birth,
                 title: line.title,
                 rating_at_start: line.rating,
                 k_factor: listed.map(|listed| listed.k_factor),

@@ -98,6 +98,8 @@ fn register_players(
             first_name: "Random".to_string(),
             last_name: format!("Player{number:04}"),
             national_id: None,
+            sex: None,
+            birth: None,
             fide_id: None,
             federation: None,
             title: None,

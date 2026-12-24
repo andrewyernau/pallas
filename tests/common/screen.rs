@@ -30,7 +30,8 @@ impl Screen {
             default_text_size: theme::TEXT_SIZE.into(),
             ..Settings::default()
         };
-        Simulator::with_size(settings, Size::new(1000.0, 700.0), self.app.view())
+        // The minimum size of the window
+        Simulator::with_size(settings, Size::new(800.0, 620.0), self.app.view())
     }
 
     pub fn title(&self) -> String {

@@ -10,13 +10,13 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::model::players::{ListedRating, Player, PlayerId, Rating, Title};
+use crate::model::players::{Birth, ListedRating, Player, PlayerId, Rating, Sex, Title};
 use crate::model::tournaments::{Tournament, TournamentId, TournamentStatus};
 
 pub use rating_list::{ListedPlayer, RatingList, RatingListError};
 
 /// Number of the current table layout. Increase it and add a step in `prepare` to change it.
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 const FIRST_SCHEMA: &str = "
     CREATE TABLE players (
@@ -110,6 +110,15 @@ impl Database {
         if version < 2 {
             database.save_tie_breaks_as_codes()?;
         }
+        if version < 3 {
+            database.connection.execute_batch(
+                "BEGIN;
+                 ALTER TABLE players ADD COLUMN sex TEXT;
+                 ALTER TABLE players ADD COLUMN birth TEXT;
+                 PRAGMA user_version = 3;
+                 COMMIT;",
+            )?;
+        }
         Ok(database)
     }
 
@@ -152,11 +161,13 @@ impl Database {
         let rating = |listed: Option<ListedRating>| listed.map(|listed| listed.rating.0);
         let k_factor = |listed: Option<ListedRating>| listed.map(|listed| listed.k_factor);
         self.connection.execute(
-            "INSERT INTO players VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+            "INSERT INTO players VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+                ?14, ?15)
              ON CONFLICT (id) DO UPDATE SET
                 first_name = ?2, last_name = ?3, national_id = ?4, fide_id = ?5,
                 federation = ?6, title = ?7, standard_rating = ?8, standard_k = ?9,
-                rapid_rating = ?10, rapid_k = ?11, blitz_rating = ?12, blitz_k = ?13",
+                rapid_rating = ?10, rapid_k = ?11, blitz_rating = ?12, blitz_k = ?13,
+                sex = ?14, birth = ?15",
             params![
                 player.id.0,
                 player.first_name,
@@ -171,6 +182,8 @@ impl Database {
                 k_factor(player.rapid_rating),
                 rating(player.blitz_rating),
                 k_factor(player.blitz_rating),
+                player.sex.map(sex_name),
+                player.birth.map(|birth| birth.to_string()),
             ],
         )?;
         Ok(())
@@ -308,6 +321,13 @@ fn code_of_old_name(name: &str) -> Option<&'static str> {
     Some(code)
 }
 
+fn sex_name(sex: Sex) -> &'static str {
+    match sex {
+        Sex::Male => "male",
+        Sex::Female => "female",
+    }
+}
+
 fn read_player(row: &Row) -> rusqlite::Result<Player> {
     let listed_rating = |rating_column: &str, k_column: &str| -> rusqlite::Result<_> {
         let rating: Option<u16> = row.get(rating_column)?;
@@ -318,11 +338,17 @@ fn read_player(row: &Row) -> rusqlite::Result<Player> {
         }))
     };
     let title: Option<String> = row.get("title")?;
+    let sex: Option<String> = row.get("sex")?;
+    let birth: Option<String> = row.get("birth")?;
     Ok(Player {
         id: PlayerId(row.get("id")?),
         first_name: row.get("first_name")?,
         last_name: row.get("last_name")?,
         national_id: row.get("national_id")?,
+        sex: [Sex::Male, Sex::Female]
+            .into_iter()
+            .find(|&option| sex.as_deref() == Some(sex_name(option))),
+        birth: birth.as_deref().and_then(Birth::parse),
         fide_id: row.get("fide_id")?,
         federation: row.get("federation")?,
         title: title.as_deref().and_then(Title::from_abbreviation),
@@ -349,6 +375,12 @@ mod tests {
                 [include_str!("../../tests/fixtures/tournament_v1.json")],
             )
             .unwrap();
+        connection
+            .execute(
+                "INSERT INTO players (id, first_name, last_name) VALUES (1, 'Ana', 'Ruiz')",
+                [],
+            )
+            .unwrap();
         drop(connection);
 
         // The second time there is nothing left to change
@@ -362,6 +394,10 @@ mod tests {
                 .map(|tie_break| tie_break.code())
                 .collect();
             assert_eq!(codes, ["BH/C1", "BH", "DE", "WIN"]);
+
+            let player = &database.players().unwrap()[0];
+            assert_eq!(player.last_name, "Ruiz");
+            assert_eq!((player.sex, player.birth), (None, None));
         }
     }
 }

@@ -222,8 +222,8 @@ impl TournamentForm {
         }
 
         const DATE_ERROR: &str = "Escribe la fecha como 31/12/2026.";
-        let start_date = parse_date(&self.start_date);
-        let end_date = parse_date(&self.end_date);
+        let start_date = labels::read_date(&self.start_date);
+        let end_date = labels::read_date(&self.end_date);
         if start_date.is_none() {
             errors.push((Input::StartDate, DATE_ERROR));
         }
@@ -313,18 +313,6 @@ impl TournamentForm {
             },
         })
     }
-}
-
-/// Day, month and year with four digits, for instance 31/12/2026
-fn parse_date(text: &str) -> Option<Date> {
-    let mut parts = text.trim().split('/');
-    let day = parts.next()?.trim().parse().ok()?;
-    let month = parts.next()?.trim().parse().ok()?;
-    let year = parts.next()?.trim().parse().ok()?;
-    if parts.next().is_some() || !(1900..=2999).contains(&year) {
-        return None;
-    }
-    Date::new(year, month, day)
 }
 
 fn parse_in_range(text: &str, lowest: u16, highest: u16) -> Option<u16> {
@@ -496,19 +484,5 @@ impl TournamentForm {
         let control =
             input(id, value, move |text| Message::Typed(which, text)).on_submit(Message::Submit);
         field(label, control, self.error(which))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_dates_as_they_are_written_in_spain() {
-        assert_eq!(parse_date("5/1/2027"), Date::new(2027, 1, 5));
-        assert_eq!(parse_date(" 31/12/2026 "), Date::new(2026, 12, 31));
-        for wrong in ["31/2/2026", "2026-12-31", "1/1/26", "1/1/2026/3", ""] {
-            assert_eq!(parse_date(wrong), None, "{wrong}");
-        }
     }
 }

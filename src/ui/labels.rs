@@ -4,16 +4,49 @@ use crate::common::date::Date;
 use crate::database::RatingListError;
 use crate::engine::pairing::{BrokenRule, PairingError};
 use crate::model::participants::Participant;
+use crate::model::players::Birth;
 use crate::model::rounds::{ByeKind, GameOutcome, GameResult};
 use crate::model::tie_breaks::{Cut, Forfeits, Order, TieBreak};
 use crate::model::tournaments::{
     ByePolicy, GameCategory, HalfPoints, Tournament, TournamentError, TournamentStatus,
     ValidationProblem,
 };
-use crate::trf::TrfError;
+use crate::trf::{MissingData, TrfError};
 
 pub fn date(date: Date) -> String {
     format!("{:02}/{:02}/{}", date.day(), date.month(), date.year())
+}
+
+/// Day, month and year with four digits, for instance 31/12/2026
+pub fn read_date(text: &str) -> Option<Date> {
+    let mut parts = text.trim().split('/');
+    let day = parts.next()?.trim().parse().ok()?;
+    let month = parts.next()?.trim().parse().ok()?;
+    let year = parts.next()?.trim().parse().ok()?;
+    if parts.next().is_some() || !(1900..=2999).contains(&year) {
+        return None;
+    }
+    Date::new(year, month, day)
+}
+
+/// The three capital letters that FIDE uses for each federation.
+pub fn is_federation(text: &str) -> bool {
+    text.len() == 3 && text.chars().all(|c| c.is_ascii_uppercase())
+}
+
+/// A date or only the year.
+pub fn birth(birth: Birth) -> String {
+    match birth {
+        Birth::Year(year) => year.to_string(),
+        Birth::Date(birth) => date(birth),
+    }
+}
+
+pub fn read_birth(text: &str) -> Option<Birth> {
+    let year = text.trim().parse().ok();
+    let year = year.filter(|year| (1900..=2999).contains(year));
+    year.map(Birth::Year)
+        .or_else(|| read_date(text).map(Birth::Date))
 }
 
 pub fn status(status: TournamentStatus) -> &'static str {
@@ -295,6 +328,26 @@ pub fn rating_list_error(error: &RatingListError) -> String {
     format!("No se ha podido importar la lista porque {reason}.")
 }
 
+/// What the arbiter has to complete before sending the file to FIDE. Empty if it has everything.
+pub fn missing_data(missing: &[MissingData]) -> String {
+    let players = |count_of| count(count_of, "jugador", "jugadores");
+    let texts = missing.iter().map(|data| match *data {
+        MissingData::City => "la ciudad".to_string(),
+        MissingData::Federation => "la federación del torneo".to_string(),
+        MissingData::ChiefArbiter => "el árbitro principal".to_string(),
+        MissingData::RoundDates => "las fechas de las rondas".to_string(),
+        MissingData::FideIds(number) => format!("el ID FIDE de {}", players(number)),
+        MissingData::Sexes(number) => format!("el sexo de {}", players(number)),
+        MissingData::BirthDates(number) => format!("el nacimiento de {}", players(number)),
+        MissingData::Results => "terminar las rondas".to_string(),
+    });
+    let texts: Vec<String> = texts.collect();
+    if texts.is_empty() {
+        return String::new();
+    }
+    format!("Para enviarlo a la FIDE falta {}.", texts.join(", "))
+}
+
 /// Why a file of another program has not been imported.
 pub fn trf_error(error: &TrfError) -> String {
     let reason = match error {
@@ -335,6 +388,21 @@ pub fn trf_error(error: &TrfError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_dates_as_they_are_written_in_spain() {
+        assert_eq!(read_date("5/1/2027"), Date::new(2027, 1, 5));
+        assert_eq!(read_date(" 31/12/2026 "), Date::new(2026, 12, 31));
+        for wrong in ["31/2/2026", "2026-12-31", "1/1/26", "1/1/2026/3", ""] {
+            assert_eq!(read_date(wrong), None, "{wrong}");
+        }
+        assert_eq!(read_birth("1990"), Some(Birth::Year(1990)));
+        assert_eq!(
+            read_birth("18/5/1990"),
+            Date::new(1990, 5, 18).map(Birth::Date)
+        );
+        assert_eq!(read_birth("90"), None);
+    }
 
     #[test]
     fn writes_points_and_tie_breaks() {
