@@ -2,6 +2,7 @@
 #![allow(dead_code)] // each test file uses a different part
 
 use pallas::common::date::Date;
+use pallas::engine::standings::standings;
 use pallas::model::participants::ParticipantId;
 use pallas::model::players::{ListedRating, Player, PlayerId, Rating};
 use pallas::model::rounds::{ByeKind, Color, GameOutcome, GameResult};
@@ -232,4 +233,36 @@ pub fn replay(trf: &TrfTournament) -> Result<Tournament, String> {
         tournament.complete_round().unwrap();
     }
     Ok(tournament)
+}
+
+/// What is not the same as in TieBreakServer. The first line of its values has the codes of the
+/// tie-breaks, and then there is one line per player. For the direct encounter it has the rank of
+/// the player when it is the only tie-break.
+pub fn tie_break_differences(tournament: &Tournament, values: &str) -> Vec<String> {
+    let mut lines = values.lines();
+    let codes = lines.next().unwrap().split_whitespace();
+    let expected: Vec<Vec<f64>> = lines
+        .map(|line| {
+            let values = line.split_whitespace();
+            values.map(|value| value.parse().unwrap()).collect()
+        })
+        .collect();
+    assert_eq!(expected.len(), tournament.participants().len());
+
+    let mut differences = Vec::new();
+    for (column, code) in codes.enumerate() {
+        let tie_break = TieBreak::from_code(code).unwrap();
+        for row in standings(tournament, &[tie_break]) {
+            let value = match tie_break {
+                TieBreak::DirectEncounter(_) => row.rank as f64,
+                _ => row.tie_breaks[0],
+            };
+            let player = row.participant.0;
+            let wanted = expected[player as usize - 1][column];
+            if (value - wanted).abs() > 0.0051 {
+                differences.push(format!("player {player} {code}: {value} not {wanted}"));
+            }
+        }
+    }
+    differences
 }

@@ -1,10 +1,12 @@
-//! Pairing of a round with the FIDE (Dutch) system in force since 1 February 2026 (C.04.3).
+//! Pairing of a round with the FIDE (Dutch) system in force since 1 February 2026 (C.04.3), or
+//! with the Berger tables in a round robin.
 
 mod acceleration;
 mod card;
 mod color;
 mod dutch;
 mod matching;
+pub(crate) mod round_robin;
 mod rules;
 mod weight;
 
@@ -57,7 +59,8 @@ struct PairedCards {
     bye: Option<usize>,
 }
 
-/// Pairs the next round among the available participants.
+/// Pairs the next round among the available participants. In a round robin the tables pair
+/// everybody, also those who are not there.
 pub fn pair_round(
     tournament: &Tournament,
     available: &[ParticipantId],
@@ -65,11 +68,29 @@ pub fn pair_round(
     if available.is_empty() {
         return Err(PairingError::NobodyToPair);
     }
+    if tournament.config().pairing_system != PairingSystem::FideDutch {
+        return Ok(pair_with_tables(tournament));
+    }
     let cards = sorted_cards(tournament, available);
-    let result = match tournament.config().pairing_system {
-        PairingSystem::FideDutch => dutch::pair(&cards)?,
-    };
+    let result = dutch::pair(&cards)?;
     Ok(boards(tournament, &cards, result))
+}
+
+fn pair_with_tables(tournament: &Tournament) -> PairedRound {
+    let participants = tournament.participants(); // sorted by pairing number
+    let round = tournament.rounds().len() + 1;
+    let system = tournament.config().pairing_system;
+    let pairs = round_robin::pairs(participants.len(), round, system).into_iter();
+    let pairings = pairs.enumerate().map(|(index, (white, black))| Pairing {
+        board: index as BoardNumber + 1,
+        white: participants[white - 1].id,
+        black: participants[black - 1].id,
+        result: None,
+    });
+    PairedRound {
+        pairings: pairings.collect(),
+        bye: None, // whoever rests does not score
+    }
 }
 
 /// Puts together those who are next to each other in the standings, even if they have already

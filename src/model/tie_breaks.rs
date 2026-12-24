@@ -115,6 +115,17 @@ impl TieBreak {
         all
     }
 
+    /// The ones that come from Buchholz must not be used in a round robin (C.07, 8).
+    pub fn is_valid_in_round_robin(self) -> bool {
+        !matches!(
+            self,
+            TieBreak::Buchholz(..)
+                | TieBreak::ForeBuchholz(..)
+                | TieBreak::AverageOpponentsBuchholz
+                | TieBreak::AverageOpponentsForeBuchholz
+        )
+    }
+
     /// The code that FIDE uses in the tournament files.
     pub fn code(self) -> String {
         match self {

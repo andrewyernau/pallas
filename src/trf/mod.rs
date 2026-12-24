@@ -23,6 +23,9 @@ pub use write::write;
 /// Codes of the pairing systems that Pallas has (annex ETT26)
 const DUTCH: &str = "FIDE_DUTCH_2026";
 const DUTCH_WITH_BAKU: &str = "FIDE_DUTCH_2026_BAKU";
+const ROUND_ROBIN: &str = "BERGER_ROUNDROBIN";
+/// The Berger tables twice, with the last two rounds of the first time in reverse order
+const DOUBLE_ROUND_ROBIN: &str = "FIDE_DOUBLEROUNDROBIN";
 
 /// Why a file cannot be imported. The lines start at 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +39,8 @@ pub enum TrfError {
     UnsupportedResult(usize),
     UnsupportedSystem(String),
     UnsupportedTieBreak(String),
+    /// The boards of a round robin that is not over are not the ones of its tables
+    NotInBergerTables(usize),
     /// The virtual points are not the ones of the Baku system
     UnsupportedAcceleration,
     /// Two players have the same number, or the same FIDE identifier
@@ -60,6 +65,9 @@ impl fmt::Display for TrfError {
             }
             TrfError::UnsupportedResult(line) => {
                 write!(f, "line {line} has a result that is not supported")
+            }
+            TrfError::NotInBergerTables(round) => {
+                write!(f, "round {round} does not follow the Berger tables")
             }
             TrfError::UnsupportedSystem(code) => write!(f, "the system {code} is not supported"),
             TrfError::UnsupportedTieBreak(code) => {

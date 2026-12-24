@@ -239,6 +239,12 @@ pub fn problems(problems: &[ValidationProblem]) -> Vec<String> {
             ValidationProblem::TooManyRounds => {
                 "Hay demasiadas rondas para estos participantes, algunos tendrían que repetir rival."
             }
+            ValidationProblem::TooManyForRoundRobin => {
+                "Una liga puede tener como mucho 128 participantes."
+            }
+            ValidationProblem::TieBreakNotValidInRoundRobin => {
+                "Los desempates Buchholz no sirven para una liga."
+            }
             ValidationProblem::InconsistentScoring => {
                 "Ganar debe valer más que empatar, y empatar más que perder."
             }
@@ -286,6 +292,9 @@ pub fn tournament_error(error: &TournamentError) -> String {
         }
         TournamentError::TooManyRequestedByes => {
             "Ese jugador ya ha gastado sus byes de medio punto.".to_string()
+        }
+        TournamentError::NotInRoundRobin => {
+            "En una liga los emparejamientos están fijados desde el principio.".to_string()
         }
         TournamentError::Pairing(PairingError::NoLegalPairing) => {
             "No hay ningún emparejamiento que cumpla las normas. Tiene que decidir el árbitro \
@@ -362,6 +371,9 @@ pub fn trf_error(error: &TrfError) -> String {
         }
         TrfError::UnsupportedResult(line) => {
             format!("la línea {line} tiene un resultado que Pallas todavía no admite")
+        }
+        TrfError::NotInBergerTables(round) => {
+            format!("la ronda {round} no sigue las tablas de Berger")
         }
         TrfError::UnsupportedSystem(code) => {
             format!("Pallas no tiene el sistema de emparejamiento {code}")

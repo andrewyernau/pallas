@@ -1,0 +1,19 @@
+012 Random tournament 2
+022
+032
+042 2026/02/01
+052 2026/02/01
+062 5
+072 5
+092 Individual double round robin
+102
+142 10
+182 Pallas 0.3.0
+192 FIDE_DOUBLEROUNDROBIN
+202 DE,WIN,SB,KS
+222 5400+30
+001    1      Player0004, Random                2388                             8.0    1  0000 - Z     2 w 1     3 b 1     5 b 1     4 w 1  0000 - Z     2 b 1     3 w 1     4 b 1     5 w 1
+001    2      Player0002, Random                2163                             4.5    2     5 w 1     1 b 0  0000 - Z     4 b 1     3 w 1     5 b =     1 w 0  0000 - Z     3 b =     4 w =
+001    3      Player0005, Random                1872                             4.0    3     4 w =     5 b 1     1 w 0  0000 - Z     2 b 0     4 b 1     5 w 1     1 b 0     2 w =  0000 - Z
+001    4      Player0001, Random                1824                             2.0    4     3 b =  0000 - Z     5 w 1     2 w 0     1 b 0     3 w 0  0000 - Z     5 b 0     1 w 0     2 b =
+001    5      Player0003, Random                1575                             1.5    5     2 b 0     3 w 0     4 b 0     1 w 0  0000 - Z     2 w =     3 b 0     4 w 1  0000 - Z     1 b 0

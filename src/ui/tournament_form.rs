@@ -1,7 +1,7 @@
 //! Dialog to create a tournament or to change its settings while the registration is open.
 
 use iced::widget::{button, column, container, row, text};
-use iced::{Center, Element, Fill};
+use iced::{Element, Fill};
 
 use super::components::{Choice, check, choice_list, dialog, field, input, push_button, scroll};
 use super::{labels, theme};
@@ -18,6 +18,9 @@ const FOOTBALL_SCORING: ScoringSystem = ScoringSystem {
     draw: 2,
     loss: 0,
 };
+
+const USUAL_ROUNDS: &str = "7";
+const USUAL_BYES: &str = "1";
 
 pub const NAME_INPUT: &str = "tournament-name";
 
@@ -38,6 +41,8 @@ pub struct TournamentForm {
     increment_seconds: String,
     is_fide_rated: bool,
 
+    system: PairingSystem,
+    /// Not used in a round robin, where they depend on the participants
     rounds: String,
     scoring: ScoringSystem,
     is_accelerated: bool,
@@ -69,6 +74,7 @@ pub enum Message {
     Typed(Input, String),
     CategoryChosen(GameCategory),
     FideRatedToggled(bool),
+    SystemChosen(PairingSystem),
     ScoringChosen(ScoringSystem),
     AccelerationToggled(bool),
     TieBreakAdded(TieBreak),
@@ -109,16 +115,12 @@ impl TournamentForm {
             base_minutes: "90".to_string(),
             increment_seconds: "30".to_string(),
             is_fide_rated: false,
-            rounds: "7".to_string(),
+            system: PairingSystem::FideDutch,
+            rounds: USUAL_ROUNDS.to_string(),
             scoring: ScoringSystem::CLASSIC,
             is_accelerated: false,
-            half_point_byes: "1".to_string(),
-            tie_breaks: vec![
-                TieBreak::Buchholz(Cut::Lowest, Forfeits::AsUnplayed),
-                TieBreak::Buchholz(Cut::None, Forfeits::AsUnplayed),
-                TieBreak::DirectEncounter(Forfeits::AsUnplayed),
-                TieBreak::NumberOfWins,
-            ],
+            half_point_byes: USUAL_BYES.to_string(),
+            tie_breaks: usual_tie_breaks(PairingSystem::FideDutch),
             selected_tie_break: None,
             errors: Vec::new(),
         }
@@ -138,7 +140,12 @@ impl TournamentForm {
             base_minutes: config.time_control.base_minutes.to_string(),
             increment_seconds: config.time_control.increment_seconds.to_string(),
             is_fide_rated: config.rating == RatingConfig::FideRated,
-            rounds: config.number_of_rounds.to_string(),
+            system: config.pairing_system,
+            rounds: if config.pairing_system.is_round_robin() {
+                USUAL_ROUNDS.to_string()
+            } else {
+                config.number_of_rounds.to_string()
+            },
             scoring: config.scoring,
             is_accelerated: config.acceleration.is_some(),
             half_point_byes: config.bye_policy.max_requested_byes.to_string(),
@@ -167,6 +174,19 @@ impl TournamentForm {
                 self.increment_seconds = seconds.to_string();
             }
             Message::FideRatedToggled(is_rated) => self.is_fide_rated = is_rated,
+            Message::SystemChosen(system) => {
+                if system.is_round_robin() != self.system.is_round_robin() {
+                    self.tie_breaks = usual_tie_breaks(system);
+                    self.selected_tie_break = None;
+                }
+                if system.is_round_robin() {
+                    // Their inputs are hidden, so nobody could correct them
+                    self.rounds = USUAL_ROUNDS.to_string();
+                    self.half_point_byes = USUAL_BYES.to_string();
+                }
+                self.system = system;
+                self.errors.clear();
+            }
             Message::ScoringChosen(scoring) => {
                 self.scoring = scoring;
                 self.errors.retain(|(input, _)| *input != Input::Scoring);
@@ -252,7 +272,8 @@ impl TournamentForm {
         if half_point_byes.is_none() {
             errors.push((Input::HalfPointByes, "Escribe un número del 0 al 30."));
         }
-        if self.is_accelerated && self.scoring != ScoringSystem::CLASSIC {
+        let is_accelerated = self.is_accelerated && !self.system.is_round_robin();
+        if is_accelerated && self.scoring != ScoringSystem::CLASSIC {
             errors.push((
                 Input::Scoring,
                 "La aceleración Baku necesita la puntuación clásica.",
@@ -291,7 +312,7 @@ impl TournamentForm {
             end_date,
             config: TournamentConfig {
                 number_of_rounds: rounds as u8,
-                pairing_system: PairingSystem::FideDutch,
+                pairing_system: self.system,
                 scoring: self.scoring,
                 tie_breaks: self.tie_breaks.clone(),
                 rating: if self.is_fide_rated {
@@ -309,10 +330,27 @@ impl TournamentForm {
                     base_minutes,
                     increment_seconds,
                 },
-                acceleration: self.is_accelerated.then_some(AccelerationSystem::Baku),
+                acceleration: is_accelerated.then_some(AccelerationSystem::Baku),
             },
         })
     }
+}
+
+fn usual_tie_breaks(system: PairingSystem) -> Vec<TieBreak> {
+    if system.is_round_robin() {
+        return vec![
+            TieBreak::DirectEncounter(Forfeits::AsUnplayed),
+            TieBreak::NumberOfWins,
+            TieBreak::SonnebornBerger(Cut::None, Forfeits::AsUnplayed),
+            TieBreak::Koya(0),
+        ];
+    }
+    vec![
+        TieBreak::Buchholz(Cut::Lowest, Forfeits::AsUnplayed),
+        TieBreak::Buchholz(Cut::None, Forfeits::AsUnplayed),
+        TieBreak::DirectEncounter(Forfeits::AsUnplayed),
+        TieBreak::NumberOfWins,
+    ]
 }
 
 fn parse_in_range(text: &str, lowest: u16, highest: u16) -> Option<u16> {
@@ -356,32 +394,38 @@ impl TournamentForm {
             ),
         ]
         .spacing(6);
+        // The tables decide the rounds of a round robin, and everybody plays all of them
+        let is_swiss = !self.system.is_round_robin();
+        let rounds = is_swiss
+            .then(|| self.typed("Rondas", "tournament-rounds", Input::Rounds, &self.rounds));
+        let byes = is_swiss.then(|| {
+            self.typed(
+                "Byes por jugador",
+                "tournament-byes",
+                Input::HalfPointByes,
+                &self.half_point_byes,
+            )
+        });
+        let acceleration = is_swiss.then(|| {
+            check(
+                "Aceleración Baku",
+                self.is_accelerated,
+                Message::AccelerationToggled,
+            )
+        });
         let system = column![
-            field(
-                "Sistema",
-                text("Suizo FIDE (holandés)").height(26).align_y(Center),
-                None
-            ),
-            self.typed("Rondas", "tournament-rounds", Input::Rounds, &self.rounds),
+            field("Sistema", self.view_systems(), None),
+            rounds,
             field(
                 "Puntuación",
                 self.view_scorings(),
                 self.error(Input::Scoring)
             ),
-            self.typed(
-                "Byes por jugador",
-                "tournament-byes",
-                Input::HalfPointByes,
-                &self.half_point_byes
-            ),
+            byes,
             // Below the label, because the names are long
             text("Desempates"),
             self.view_tie_breaks(),
-            check(
-                "Aceleración Baku",
-                self.is_accelerated,
-                Message::AccelerationToggled
-            ),
+            acceleration,
             check(
                 "Válido para Elo FIDE",
                 self.is_fide_rated,
@@ -413,6 +457,17 @@ impl TournamentForm {
         .map(|category| Choice::new(category, labels::category(category)))
         .to_vec();
         choice_list(categories, Some(&self.category), Message::CategoryChosen)
+            .width(Fill)
+            .into()
+    }
+
+    fn view_systems(&self) -> Element<'_, Message> {
+        let systems = vec![
+            Choice::new(PairingSystem::FideDutch, "Suizo FIDE (holandés)"),
+            Choice::new(PairingSystem::RoundRobin, "Liga a una vuelta"),
+            Choice::new(PairingSystem::DoubleRoundRobin, "Liga a doble vuelta"),
+        ];
+        choice_list(systems, Some(&self.system), Message::SystemChosen)
             .width(Fill)
             .into()
     }
@@ -458,6 +513,7 @@ impl TournamentForm {
         let available: Vec<Choice<TieBreak>> = TieBreak::all()
             .into_iter()
             .filter(|tie_break| !self.tie_breaks.contains(tie_break))
+            .filter(|t| !self.system.is_round_robin() || t.is_valid_in_round_robin())
             .map(|tie_break| Choice::new(tie_break, labels::tie_break(tie_break)))
             .collect();
         // Nothing is ever selected, choosing one adds it to the list above

@@ -2,17 +2,17 @@
 
 Pallas is a desktop application to run chess tournaments with the FIDE rules. It is meant for arbiters who want something simple, with ordinary menus and one window, that works without an internet connection.
 
-With the current version you can create a Swiss tournament, register the players, pair each round, write down the results and follow the standings. Before you publish a round you can swap players or turn around the colors of a board, and Pallas warns you if that breaks a rule. The listings can be exported to Excel and to PDF, and the whole tournament can be exported to TRF26, the file of FIDE, or imported from it to go on with a tournament of another program. Every tournament is saved on your computer as you work.
+With the current version you can create a Swiss tournament or a round robin, register the players, pair each round, write down the results and follow the standings. Before you publish a round of a Swiss tournament you can swap players or turn around the colors of a board, and Pallas warns you if that breaks a rule. The listings can be exported to Excel and to PDF, and the whole tournament can be exported to TRF26, the file of FIDE, or imported from it to go on with a tournament of another program. Every tournament is saved on your computer as you work.
 
 Pallas is young and FIDE has not endorsed it. Until it does, check with your federation before using it in a rated tournament. The document about the [FIDE endorsement](docs/fide-endorsement.md) explains what is done and what is missing.
 
 ## The rules it follows
 
-The rounds are paired with the FIDE (Dutch) system in force since February 2026 (C.04.3), with the Baku acceleration as an option (C.04.7). The standings can use all the individual tie-breaks of C.07, and there is a listing with the rating changes of B.02. A tournament file from before 2026 can also be imported.
+The rounds are paired with the FIDE (Dutch) system in force since February 2026 (C.04.3), with the Baku acceleration as an option (C.04.7). Round robins, single or double, follow the Berger tables (C.05), and the numbers of the players can be drawn by lots or follow the rating. The standings can use all the individual tie-breaks of C.07, and there is a listing with the rating changes of B.02. A tournament file from before 2026 can also be imported.
 
 The exported file has what FIDE asks for in the report of a rated tournament, with the arbiters, the date of each round, and the sex and the date of birth of the players. When something is missing, Pallas tells you after exporting it.
 
-The interface is in Spanish for now. Round robins and team tournaments are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
+The interface is in Spanish for now. Team tournaments are still to be done, and you can follow them in the [issues](https://github.com/andrewyernau/pallas/issues).
 
 ## Installing it
 
@@ -34,6 +34,7 @@ The download also has `pallas-cli`, a program for the terminal. It pairs again e
 pallas-cli check tournament.trf
 pallas-cli standings tournament.trf --tie-breaks BH/C1,BH,SB
 pallas-cli generate --players 80 --rounds 9 --baku --count 10 --output tournaments
+pallas-cli generate --system round-robin --players 10 --output tournaments
 ```
 
 Every option is explained in `pallas-cli generate --help`.

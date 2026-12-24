@@ -3,8 +3,9 @@
 use std::collections::{HashMap, HashSet};
 
 use super::parse::{Cell, PlayerLine, TrfFile};
-use super::{DUTCH, DUTCH_WITH_BAKU, TrfError};
-use crate::engine::pairing::{board_order, virtual_points};
+use super::{DOUBLE_ROUND_ROBIN, DUTCH, DUTCH_WITH_BAKU, ROUND_ROBIN, TrfError};
+use crate::engine::history::points_after;
+use crate::engine::pairing::{board_order, pair_round, virtual_points};
 use crate::model::participants::{Participant, ParticipantId, ParticipantStatus};
 use crate::model::players::{ListedRating, Player, PlayerId};
 use crate::model::rounds::{
@@ -79,7 +80,11 @@ impl TrfFile {
             }
             tournament.import_round(pairings, byes);
         }
-        self.request_byes(&mut tournament)?;
+        if tournament.config().pairing_system.is_round_robin() {
+            self.find_withdrawals(&mut tournament);
+        } else {
+            self.request_byes(&mut tournament)?;
+        }
         Ok(ImportedTournament {
             tournament,
             new_players,
@@ -111,7 +116,16 @@ impl TrfFile {
             .max(self.paired_rounds() as u8);
         // The system before 2026 is only valid to look at tournaments that are over
         let is_over = self.paired_rounds() == usize::from(number_of_rounds);
+        let mut pairing_system = PairingSystem::FideDutch;
         let is_baku = match self.system.as_deref() {
+            Some(ROUND_ROBIN | "BERGER_ROUNDROBIN_G1" | "FIDE_ROUNDROBIN") => {
+                pairing_system = PairingSystem::RoundRobin;
+                false
+            }
+            Some(DOUBLE_ROUND_ROBIN) => {
+                pairing_system = PairingSystem::DoubleRoundRobin;
+                false
+            }
             // FIDE_DUTCH_2025 is the name that bbpPairings gives to the system of 2026
             None | Some(DUTCH | "FIDE_DUTCH" | "FIDE_DUTCH_2025") => {
                 !self.virtual_points.is_empty()
@@ -127,7 +141,7 @@ impl TrfFile {
             .all(|player| player.fide_id.is_some() && player.federation.is_some());
         Ok(TournamentConfig {
             number_of_rounds,
-            pairing_system: PairingSystem::FideDutch,
+            pairing_system,
             scoring: self.scoring,
             tie_breaks: self.tie_breaks.clone(),
             rating: if can_be_rated {
@@ -324,11 +338,76 @@ impl TrfFile {
             }
         }
 
-        pairings.sort_by_key(|pairing| board_order(tournament, pairing.white, pairing.black));
+        if tournament.config().pairing_system.is_round_robin() {
+            self.sort_like_the_tables(tournament, &mut pairings)?;
+        } else {
+            pairings.sort_by_key(|p| board_order(tournament, p.white, p.black));
+        }
         for (index, pairing) in pairings.iter_mut().enumerate() {
             pairing.board = index as BoardNumber + 1;
         }
         Ok((pairings, byes))
+    }
+
+    /// A tournament with other pairings is only valid to look at when it is over, because the
+    /// next rounds would repeat opponents.
+    fn sort_like_the_tables(
+        &self,
+        tournament: &Tournament,
+        pairings: &mut [Pairing],
+    ) -> Result<(), TrfError> {
+        let round = tournament.rounds().len() + 1;
+        let number_of_rounds = usize::from(tournament.config().number_of_rounds);
+        let everybody: Vec<ParticipantId> =
+            tournament.participants().iter().map(|p| p.id).collect();
+        let in_tables = pair_round(tournament, &everybody).map_or(Vec::new(), |p| p.pairings);
+        let position = |pairing: &Pairing| {
+            let mut boards = in_tables.iter();
+            boards.position(|board| board.white == pairing.white && board.black == pairing.black)
+        };
+
+        let is_same_round =
+            pairings.len() == in_tables.len() && pairings.iter().all(|p| position(p).is_some());
+        let is_over = self.paired_rounds() == number_of_rounds;
+        if round > number_of_rounds || (!is_same_round && !is_over) {
+            return Err(TrfError::NotInBergerTables(round));
+        }
+        pairings.sort_by_key(position);
+        Ok(())
+    }
+
+    /// The file does not say who left a round robin. When it was before half of the games, their
+    /// results do not count, and the points of the file show it.
+    fn find_withdrawals(&self, tournament: &mut Tournament) {
+        let agrees = |tournament: &Tournament| {
+            self.players.iter().all(|player| {
+                let points = points_after(tournament, participant_id(player.number), usize::MAX);
+                player.points.is_none_or(|in_file| in_file == points)
+            })
+        };
+        if agrees(tournament) {
+            return;
+        }
+        let lost_last_game_by_forfeit = |player: &&PlayerLine| {
+            let games = player.cells.iter().rev();
+            let mut results = games.filter_map(|cell| match cell {
+                Cell::Game { result, .. } => Some(*result),
+                Cell::Bye(_) => None,
+            });
+            results.next() == Some(Some('-'))
+        };
+        let withdrawn: Vec<ParticipantId> = self
+            .players
+            .iter()
+            .filter(lost_last_game_by_forfeit)
+            .map(|player| participant_id(player.number))
+            .filter(|&id| !tournament.has_played_half(id))
+            .collect();
+        let mut without_them = tournament.clone();
+        without_them.import_withdrawals(&withdrawn);
+        if agrees(&without_them) {
+            *tournament = without_them;
+        }
     }
 
     /// The byes of the rounds that are not paired yet come in their own lines or, in the older

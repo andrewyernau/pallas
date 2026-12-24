@@ -15,6 +15,8 @@ use crate::model::tournaments::{
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub players: u16,
+    pub system: PairingSystem,
+    /// Not used in a round robin, where they depend on the players
     pub rounds: RoundNumber,
     pub lowest_rating: u16,
     pub highest_rating: u16,
@@ -24,7 +26,8 @@ pub struct Settings {
     pub draws: u8,
     /// Games where somebody does not show up
     pub forfeits: u8,
-    /// Players who ask for a half-point bye in each round
+    /// Players who ask for a half-point bye in each round. A round robin does not have them, nor
+    /// the absences
     pub half_point_byes: u8,
     /// Players who announce that they will miss the round
     pub absences: u8,
@@ -44,7 +47,7 @@ pub fn generate(settings: &Settings, seed: u64) -> Result<Tournament, Tournament
         Color::Black
     };
     tournament.start(initial_color)?;
-    for round in 1..=settings.rounds {
+    while let Some(round) = tournament.next_round() {
         choose_who_is_missing(&mut tournament, settings, round, &mut random)?;
         tournament.pair_next_round()?;
         tournament.publish_round()?;
@@ -61,7 +64,7 @@ fn register_players(
 ) -> Result<Tournament, TournamentError> {
     let config = TournamentConfig {
         number_of_rounds: settings.rounds,
-        pairing_system: PairingSystem::FideDutch,
+        pairing_system: settings.system,
         scoring: ScoringSystem::CLASSIC,
         tie_breaks: settings.tie_breaks.clone(),
         rating: RatingConfig::NotRated,
@@ -126,6 +129,8 @@ fn choose_who_is_missing(
         }
         if round > 1 && random.happens(settings.withdrawals) {
             tournament.withdraw(participant.id)?;
+        } else if settings.system.is_round_robin() {
+            continue;
         } else if random.happens(settings.half_point_byes) {
             tournament.request_half_point_bye(participant.id, round)?;
         } else if random.happens(settings.absences) {
@@ -143,6 +148,9 @@ fn play_round(
 ) -> Result<(), TournamentError> {
     let pairings = tournament.rounds()[usize::from(round) - 1].pairings.clone();
     for pairing in pairings {
+        if pairing.result.is_some() {
+            continue; // somebody has left
+        }
         let rating = |id| {
             let participant = tournament.participant(id);
             let rating = participant.and_then(|participant| participant.rating_at_start);

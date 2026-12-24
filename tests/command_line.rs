@@ -66,6 +66,27 @@ fn generates_the_same_tournaments_again_and_they_are_right() {
     assert_eq!(table.lines().count(), 32);
 }
 
+#[test]
+fn generates_round_robins_with_the_rounds_of_their_players() {
+    let directory = tempfile::tempdir().unwrap();
+    let arguments = [
+        "generate",
+        "--output",
+        path_text(directory.path()),
+        "--players=5",
+        "--system=double-round-robin",
+        "--withdrawals=10",
+    ];
+    assert!(run(&arguments).status.success());
+    let output = run(&["check", path_text(&directory.path().join("1.trf"))]);
+    let expected = "10 rounds with the same pairings, with the same points and ranks";
+    assert!(text(&output).contains(expected), "{}", text(&output));
+
+    let mut with_baku = arguments.to_vec();
+    with_baku.push("--baku");
+    assert!(!run(&with_baku).status.success());
+}
+
 /// One round of four players that should be 1-3 and 4-2.
 const WRONG_TOURNAMENT: &str = "\
 012 Wrong pairing\r\

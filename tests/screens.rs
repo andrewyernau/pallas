@@ -10,7 +10,7 @@ use pallas::common::date::Date;
 use pallas::database::{Database, RatingList};
 use pallas::model::players::Birth;
 use pallas::model::rounds::{GameOutcome, GameResult};
-use pallas::model::tournaments::{GameCategory, TournamentStatus};
+use pallas::model::tournaments::{GameCategory, PairingSystem, TournamentStatus};
 use pallas::ui::menu::{self, Command};
 use pallas::ui::{participants, swap_form, tournament_form};
 use screen::Screen;
@@ -634,4 +634,54 @@ fn shows_the_rating_changes() {
     assert!(screen.shows("5,2"));
     // Pons drew with Soler and with the two opponents of 1800 that the rules add
     assert!(screen.shows("Elo inicial"));
+}
+
+#[test]
+fn plays_a_round_robin() {
+    let file = TemporaryFile::new();
+    let mut screen = closed_registration(&file, &["Ruiz", "Soler", "Vidal", "Pons"], "3");
+    screen.choose("Torneo", "Reabrir inscripción");
+    screen.choose("Torneo", "Datos del torneo...");
+    assert!(screen.shows("Rondas"));
+    let system = tournament_form::Message::SystemChosen(PairingSystem::RoundRobin);
+    screen.send(vec![Message::TournamentForm(system)]);
+    assert!(!screen.shows("Rondas"));
+    assert!(!screen.shows("Byes por jugador"));
+    assert!(!screen.shows("Aceleración Baku"));
+    screen.click("Aceptar");
+    screen.choose("Torneo", "Cerrar inscripción");
+
+    // Nobody can ask for a bye
+    screen.click("Ruiz");
+    screen.choose("Jugadores", "Ausente en la próxima ronda");
+    screen.send(vec![Message::Escape]);
+    screen.choose("Torneo", "Empezar torneo...");
+    assert!(!screen.shows("Blancas"));
+    screen.click("Por Elo");
+    assert!(screen.shows("Ronda 1 de 3. Emparejamiento sin publicar."));
+
+    let saved = &file.database().tournaments().unwrap()[0];
+    let names = saved.rounds()[0].pairings.iter().map(|pairing| {
+        let name = |id| saved.participant(id).unwrap().last_name.clone();
+        (name(pairing.white), name(pairing.black))
+    });
+    let expected = [("Ruiz", "Pons"), ("Soler", "Vidal")];
+    assert!(names.eq(expected.map(|(white, black)| (white.to_string(), black.to_string()))));
+}
+
+#[test]
+fn draws_the_numbers_of_a_round_robin() {
+    let file = TemporaryFile::new();
+    let mut screen = closed_registration(&file, &["Ruiz", "Soler", "Vidal", "Pons"], "3");
+    screen.choose("Torneo", "Reabrir inscripción");
+    let system = tournament_form::Message::SystemChosen(PairingSystem::DoubleRoundRobin);
+    change_form(&mut screen, system);
+    screen.choose("Torneo", "Cerrar inscripción");
+    screen.choose("Torneo", "Empezar torneo...");
+    screen.click("Sortear");
+    assert!(screen.shows("Ronda 1 de 6. Emparejamiento sin publicar."));
+
+    let saved = &file.database().tournaments().unwrap()[0];
+    let numbers = saved.participants().iter().map(|p| p.pairing_number);
+    assert!(numbers.eq(1..=4));
 }
