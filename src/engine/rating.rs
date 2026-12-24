@@ -3,7 +3,7 @@
 use super::history::{Outcome, RecordKind, history};
 use crate::model::participants::ParticipantId;
 use crate::model::players::Rating;
-use crate::model::tournaments::{GameCategory, Tournament};
+use crate::model::tournaments::{GameCategory, HalfPoints, Tournament};
 
 /// Table 8.1.2. Largest rating difference for a scoring probability of 50%, 51%, 52%... 99%.
 /// Above the last one the probability is 100%.
@@ -58,18 +58,19 @@ pub enum RatingReport {
     /// The player was already rated
     Change {
         games: usize,
-        score: f64,
+        score: HalfPoints,
         expected_score: f64,
-        /// K really applied, after the limit of 700 for K x games
-        k_factor: u8,
+        /// K really applied, after the limit of 700 for K x games. None if K is not known, as
+        /// happens with a tournament imported from a file
+        k_factor: Option<u8>,
         /// Without rounding, because FIDE rounds the sum of the whole rating period
-        change: f64,
+        change: Option<f64>,
     },
     /// The player was unrated. FIDE publishes the rating when the player has 5 of these games,
     /// which may come from several tournaments, and only if it is at least 1400.
     Initial {
         games: usize,
-        score: f64,
+        score: HalfPoints,
         rating: Rating,
     },
     /// No game counts for the rating of this player
@@ -83,9 +84,9 @@ pub fn rating_report(tournament: &Tournament, participant: ParticipantId) -> Rat
     };
     let games = rated_games(tournament, participant);
     let category = tournament.config().time_control.category;
-    match (data.rating_at_start, data.k_factor) {
-        (Some(rating), Some(k_factor)) => rating_change(rating, k_factor, category, &games),
-        _ => initial_rating(&games),
+    match data.rating_at_start {
+        Some(rating) => rating_change(rating, data.k_factor, category, &games),
+        None => initial_rating(&games),
     }
 }
 
@@ -103,7 +104,7 @@ fn rated_games(tournament: &Tournament, participant: ParticipantId) -> Vec<Rated
         .collect()
 }
 
-pub fn half_points(outcome: Outcome) -> i32 {
+pub fn half_points(outcome: Outcome) -> HalfPoints {
     match outcome {
         Outcome::Win => 2,
         Outcome::Draw => 1,
@@ -114,13 +115,13 @@ pub fn half_points(outcome: Outcome) -> i32 {
 /// Article 8.3
 pub fn rating_change(
     rating: Rating,
-    k_factor: u8,
+    k_factor: Option<u8>,
     category: GameCategory,
     games: &[RatedGame],
 ) -> RatingReport {
     let own = i32::from(rating.0);
     let mut counted = 0;
-    let mut score_percent = 0;
+    let mut score = 0;
     let mut expected_percent = 0;
     for game in games {
         let opponent = i32::from(game.opponent.0);
@@ -138,37 +139,39 @@ pub fn rating_change(
             difference = difference.clamp(-400, 400);
         }
         counted += 1;
-        score_percent += 50 * half_points(game.outcome);
+        score += half_points(game.outcome);
         expected_percent += scoring_probability(difference);
     }
     if counted == 0 {
         return RatingReport::Nothing;
     }
 
-    let k_factor = u8::try_from(700 / counted).map_or(k_factor, |limit| k_factor.min(limit));
+    let limit = u8::try_from(700 / counted).unwrap_or(u8::MAX);
+    let k_factor = k_factor.map(|k_factor| k_factor.min(limit));
+    let difference = 50 * i32::from(score) - expected_percent;
     RatingReport::Change {
         games: counted,
-        score: f64::from(score_percent) / 100.0,
+        score,
         expected_score: f64::from(expected_percent) / 100.0,
         k_factor,
-        change: f64::from((score_percent - expected_percent) * i32::from(k_factor)) / 100.0,
+        change: k_factor.map(|k_factor| f64::from(difference * i32::from(k_factor)) / 100.0),
     }
 }
 
 /// Article 8.2. Two draws against opponents rated 1800 are added to the real games.
 pub fn initial_rating(games: &[RatedGame]) -> RatingReport {
-    let score: i32 = games.iter().map(|game| half_points(game.outcome)).sum();
+    let score: HalfPoints = games.iter().map(|game| half_points(game.outcome)).sum();
     if score == 0 {
         return RatingReport::Nothing; // a first event without points is disregarded
     }
     let total_games = games.len() as i32 + 2;
     let sum: i32 = games.iter().map(|game| i32::from(game.opponent.0)).sum();
     let average = f64::from(sum + 2 * HYPOTHETICAL_OPPONENT) / f64::from(total_games);
-    let difference = difference_for_score(score + 2, total_games);
+    let difference = difference_for_score(i32::from(score) + 2, total_games);
     let rating = (average + f64::from(difference)).round() as i32;
     RatingReport::Initial {
         games: games.len(),
-        score: f64::from(score) / 2.0,
+        score,
         rating: Rating(rating.clamp(0, MAXIMUM_INITIAL_RATING) as u16),
     }
 }
@@ -185,8 +188,8 @@ mod tests {
     }
 
     fn change(rating: u16, k: u8, category: GameCategory, games: &[RatedGame]) -> f64 {
-        match rating_change(Rating(rating), k, category, games) {
-            RatingReport::Change { change, .. } => change,
+        match rating_change(Rating(rating), Some(k), category, games) {
+            RatingReport::Change { change, .. } => change.unwrap(),
             _ => 0.0,
         }
     }
@@ -238,12 +241,26 @@ mod tests {
     }
 
     #[test]
+    fn without_k_there_is_only_an_expected_score() {
+        let games = [game(1600, Outcome::Win)];
+        let report = rating_change(Rating(1600), None, GameCategory::Standard, &games);
+        let expected = RatingReport::Change {
+            games: 1,
+            score: 2,
+            expected_score: 0.5,
+            k_factor: None,
+            change: None,
+        };
+        assert_eq!(report, expected);
+    }
+
+    #[test]
     fn limit_of_400_points() {
         let easy_win = [game(1500, Outcome::Win)];
         assert_eq!(change(2500, 10, GameCategory::Standard, &easy_win), 0.8);
         assert_eq!(change(2700, 10, GameCategory::Standard, &easy_win), 0.0);
         // In rapid that game is not even rated for a 2700 player
-        let report = rating_change(Rating(2700), 10, GameCategory::Rapid, &easy_win);
+        let report = rating_change(Rating(2700), Some(10), GameCategory::Rapid, &easy_win);
         assert_eq!(report, RatingReport::Nothing);
         assert_eq!(change(2500, 10, GameCategory::Rapid, &easy_win), 0.8);
     }
@@ -266,7 +283,7 @@ mod tests {
         ];
         let expected = RatingReport::Initial {
             games: 5,
-            score: 2.5,
+            score: 5,
             rating: Rating(1657),
         };
         assert_eq!(initial_rating(&games), expected);

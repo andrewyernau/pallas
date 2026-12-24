@@ -1,6 +1,9 @@
 //! The tables that are exported, the same for every format.
 
+use std::fmt;
+
 use crate::engine::history::points_after;
+use crate::engine::rating::{RatingReport, rating_report};
 use crate::engine::standings;
 use crate::model::participants::{Participant, ParticipantId};
 use crate::model::players::Title;
@@ -27,12 +30,25 @@ pub enum Cell {
     Points(HalfPoints),
 }
 
-/// The players, every round and the standings.
+/// As it is shown on the screen and on paper.
+impl fmt::Display for Cell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Cell::Empty => Ok(()),
+            Cell::Text(text) => write!(f, "{text}"),
+            Cell::Number(number) => write!(f, "{}", labels::tie_break_value(*number)),
+            Cell::Points(points) => write!(f, "{}", labels::points(*points)),
+        }
+    }
+}
+
+/// The players, every round, the standings and the rating changes.
 pub fn all_listings(tournament: &Tournament) -> Vec<Listing> {
     let mut listings = vec![players(tournament)];
     listings.extend(tournament.rounds().iter().map(|r| round(tournament, r)));
     if !tournament.rounds().is_empty() {
         listings.push(standings(tournament));
+        listings.push(rating_changes(tournament));
     }
     listings
 }
@@ -175,6 +191,66 @@ pub fn standings(tournament: &Tournament) -> Listing {
         title: labels::standings_title(tournament),
         columns,
         rows,
+    }
+}
+
+/// What the tournament changes in the rating of each player, or the first rating of those who
+/// did not have one.
+pub fn rating_changes(tournament: &Tournament) -> Listing {
+    let row = |participant: &Participant| {
+        let mut row = vec![
+            number(participant.pairing_number),
+            title(participant),
+            name(participant),
+            optional(participant.rating_at_start.map(|rating| rating.0)),
+        ];
+        row.extend(match rating_report(tournament, participant.id) {
+            RatingReport::Change {
+                games,
+                score,
+                expected_score,
+                k_factor,
+                change,
+            } => [
+                Cell::Number(games as f64),
+                Cell::Points(score),
+                number(expected_score),
+                optional(k_factor),
+                optional(change),
+                Cell::Empty,
+            ],
+            RatingReport::Initial {
+                games,
+                score,
+                rating,
+            } => [
+                Cell::Number(games as f64),
+                Cell::Points(score),
+                Cell::Empty,
+                Cell::Empty,
+                Cell::Empty,
+                number(rating.0),
+            ],
+            RatingReport::Nothing => [const { Cell::Empty }; 6],
+        });
+        row
+    };
+    Listing {
+        name: "Variación de Elo".to_string(),
+        title: "Variación de Elo".to_string(),
+        columns: titles(&[
+            "N.º",
+            "Título",
+            "Nombre",
+            "Elo",
+            "Partidas",
+            "Puntos",
+            "Esperados",
+            "K",
+            "Variación",
+            "Elo inicial",
+        ]),
+        rows: tournament.participants().iter().map(row).collect(),
     }
 }
 

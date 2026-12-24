@@ -14,8 +14,7 @@ use krilla::text::TextDirection;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use super::listings::{Cell, Listing, NAME_COLUMNS};
-use crate::ui::labels;
+use super::listings::{Listing, NAME_COLUMNS};
 
 // Liberation Sans has the letters of every European language
 const REGULAR: &[u8] = include_bytes!("../../assets/fonts/LiberationSans-Regular.ttf");
@@ -189,7 +188,7 @@ impl Table {
         let rows: Vec<Vec<String>> = listing
             .rows
             .iter()
-            .map(|row| row.iter().map(cell_text).collect())
+            .map(|row| row.iter().map(ToString::to_string).collect())
             .collect();
         let is_name: Vec<bool> = listing
             .columns
@@ -247,15 +246,6 @@ impl Table {
             font.draw(surface, &text, TEXT_SIZE, left + space, bottom - TEXT_BASE);
             left += width;
         }
-    }
-}
-
-fn cell_text(cell: &Cell) -> String {
-    match cell {
-        Cell::Empty => String::new(),
-        Cell::Text(text) => text.clone(),
-        Cell::Number(number) => labels::tie_break_value(*number),
-        Cell::Points(points) => labels::points(*points),
     }
 }
 

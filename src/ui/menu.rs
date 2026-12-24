@@ -60,6 +60,7 @@ pub enum Command {
     ShowPlayers,
     ShowRound,
     ShowStandings,
+    ShowRatingChanges,
     ShowPreviousRound,
     ShowNextRound,
 }
@@ -151,6 +152,7 @@ impl Menu {
                     Command::ShowPlayers,
                     Command::ShowRound,
                     Command::ShowStandings,
+                    Command::ShowRatingChanges,
                 ],
                 &[Command::ShowPreviousRound, Command::ShowNextRound],
             ],
@@ -201,6 +203,7 @@ impl Command {
             Command::ShowPlayers => "Lista de jugadores",
             Command::ShowRound => "Última ronda",
             Command::ShowStandings => "Clasificación",
+            Command::ShowRatingChanges => "Variación de Elo",
             Command::ShowPreviousRound => "Ronda anterior",
             Command::ShowNextRound => "Ronda posterior",
         }
@@ -217,6 +220,7 @@ impl Command {
             Command::ShowPlayers => "F2",
             Command::ShowRound => "F3",
             Command::ShowStandings => "F4",
+            Command::ShowRatingChanges => "F5",
             Command::ShowPreviousRound => "Re Pág",
             Command::ShowNextRound => "Av Pág",
             _ => "",

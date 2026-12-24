@@ -309,7 +309,7 @@ impl Crosstable {
         self.records[player]
             .iter()
             .map(|record| match record.kind {
-                RecordKind::Played { outcome, .. } => half_points(outcome),
+                RecordKind::Played { outcome, .. } => i32::from(half_points(outcome)),
                 _ => 0,
             })
             .sum()
