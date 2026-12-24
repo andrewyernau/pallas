@@ -11,27 +11,21 @@
 
 use std::ops::Range;
 
-use super::PairingError;
 use super::card::{Float, PlayerCard, PreferenceStrength};
 use super::color::color_of_higher;
 use super::matching::{Graph, maximum_weight_matching};
 use super::weight::{Weight, WeightBuilder};
+use super::{PairedCards, PairingError};
 use crate::model::rounds::Color;
 use crate::model::tournaments::HalfPoints;
 
-pub struct DutchPairing {
-    /// (higher ranked, lower ranked)
-    pub pairs: Vec<(usize, usize)>,
-    pub bye: Option<usize>,
-}
-
 /// The cards must be sorted by score and pairing number.
-pub fn pair(cards: &[PlayerCard]) -> Result<DutchPairing, PairingError> {
+pub fn pair(cards: &[PlayerCard]) -> Result<PairedCards, PairingError> {
     let legal = legal_pairs(cards);
     let everybody: Vec<usize> = (0..cards.len()).collect();
     let bye_candidates = find_bye_candidates(cards, &legal, &everybody)?;
 
-    let mut result = DutchPairing {
+    let mut result = PairedCards {
         pairs: Vec::new(),
         bye: None,
     };

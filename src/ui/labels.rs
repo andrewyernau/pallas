@@ -1,7 +1,7 @@
 //! Texts that the interface shows for the values of the model.
 
 use crate::common::date::Date;
-use crate::engine::pairing::PairingError;
+use crate::engine::pairing::{BrokenRule, PairingError};
 use crate::model::participants::Participant;
 use crate::model::rounds::{ByeKind, GameOutcome, GameResult};
 use crate::model::tie_breaks::{Cut, Forfeits, Order, TieBreak};
@@ -259,6 +259,26 @@ pub fn tournament_error(error: &TournamentError) -> String {
         }
         other => format!("No se ha podido completar la operación ({other})."),
     }
+}
+
+/// The rules that a pairing changed by the arbiter does not respect. Empty if it does.
+pub fn broken_rules(tournament: &Tournament, broken: &[BrokenRule]) -> String {
+    let name = |id| {
+        let participant = tournament.participant(id);
+        participant.map_or(String::new(), participant_name)
+    };
+    let texts = broken.iter().map(|rule| match *rule {
+        BrokenRule::RepeatedOpponent(board) => {
+            format!("Los jugadores de la mesa {board} ya se han enfrentado.")
+        }
+        BrokenRule::RepeatedBye(player) => {
+            format!("{} ya ha ganado una ronda sin jugar.", name(player))
+        }
+        BrokenRule::RepeatedColor(player) => {
+            format!("{} repite color más de lo permitido.", name(player))
+        }
+    });
+    texts.collect::<Vec<_>>().join(" ")
 }
 
 /// Why a file of another program has not been imported.

@@ -21,7 +21,7 @@ The requirements come from article 7 of [C.02.03](https://handbook.fide.com/chap
 | Free generator of random tournaments | 7.1.3 and 7.2.4 | Done with `pallas-cli generate` |
 | A controlled environment for the tests of the commission | 7.1.3 | Missing |
 
-Changing the pairings by hand is allowed as long as it does not compromise the declared system (7.1.4). Pallas does not offer it yet.
+Changing the pairings by hand is allowed as long as it does not compromise the declared system (7.1.4). In Pallas the arbiter can do it until the round is published. The round is marked as changed, there is a warning for each basic rule that it breaks, and `pallas-cli check` shows every difference with the calculated pairing.
 
 ## Tie-breaks
 

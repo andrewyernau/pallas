@@ -10,7 +10,7 @@ use pallas::database::Database;
 use pallas::model::rounds::{GameOutcome, GameResult};
 use pallas::model::tournaments::{GameCategory, TournamentStatus};
 use pallas::ui::menu::{self, Command};
-use pallas::ui::tournament_form;
+use pallas::ui::{participants, swap_form, tournament_form};
 use screen::Screen;
 
 const LAST_NAME: &str = "player-last-name";
@@ -424,4 +424,62 @@ fn imports_the_tournament_of_a_file_and_exports_it() {
     screen.send(import(exported));
     assert_eq!(file.database().tournaments().unwrap().len(), 2);
     assert_eq!(file.database().players().unwrap().len(), players);
+}
+
+#[test]
+fn the_arbiter_changes_a_pairing_before_publishing_it() {
+    let file = TemporaryFile::new();
+    let mut screen = closed_registration(&file, &["Ruiz", "Soler", "Vidal", "Pons"], "2");
+    start_with_white(&mut screen);
+    let boards = || {
+        let tournament = &file.database().tournaments().unwrap()[0];
+        let name = |id| tournament.participant(id).unwrap().last_name.clone();
+        let round = tournament.rounds().last().unwrap();
+        let pairings = round.pairings.iter();
+        pairings
+            .map(|p| format!("{}-{}", name(p.white), name(p.black)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(boards(), ["Ruiz-Vidal", "Pons-Soler"]);
+
+    // The first player is the one with White on the selected board
+    screen.choose("Ronda", "Intercambiar jugadores...");
+    let soler = file.database().tournaments().unwrap()[0].participants()[1].id;
+    screen.send(vec![Message::SwapForm(swap_form::Message::SecondChosen(
+        soler,
+    ))]);
+    screen.click("Aceptar");
+    assert_eq!(boards(), ["Soler-Vidal", "Pons-Ruiz"]);
+    screen.choose("Ronda", "Cambiar los colores de la mesa");
+    assert_eq!(boards(), ["Vidal-Soler", "Pons-Ruiz"]);
+    assert!(screen.shows("Ronda 1 de 2. Emparejamiento sin publicar, cambiado a mano."));
+    publish(&mut screen);
+
+    // Once it is published there is nothing to change
+    screen.choose("Ronda", "Cambiar los colores de la mesa");
+    screen.send(vec![Message::Escape]);
+    assert_eq!(boards(), ["Vidal-Soler", "Pons-Ruiz"]);
+}
+
+#[test]
+fn the_arbiter_decides_when_there_is_no_legal_pairing() {
+    let file = TemporaryFile::new();
+    let mut screen = closed_registration(&file, &["Ruiz", "Soler", "Vidal"], "2");
+    start_with_white(&mut screen);
+    publish(&mut screen);
+    screen.choose("Ronda", "Ganan blancas");
+    screen.choose("Ronda", "Cerrar ronda");
+
+    // Ruiz and Soler have played each other, and Vidal had the bye
+    screen.choose("Ver", "Lista de jugadores");
+    let vidal = file.database().tournaments().unwrap()[0].participants()[2].player_id;
+    screen.send(vec![Message::Participants(participants::Message::Select(
+        vidal,
+    ))]);
+    screen.choose("Jugadores", "Retirar del torneo");
+    screen.choose("Ronda", "Emparejar la ronda siguiente");
+    screen.click("Aceptar");
+    assert!(screen.shows("Los jugadores de la mesa 1 ya se han enfrentado."));
+    screen.click("Aceptar");
+    assert!(screen.shows("Ronda 2 de 2. Emparejamiento sin publicar, cambiado a mano."));
 }
