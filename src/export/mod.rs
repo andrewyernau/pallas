@@ -2,5 +2,8 @@
 
 mod excel;
 mod listings;
+mod pdf;
 
 pub use excel::write_excel;
+pub use listings::{Listing, players, round, standings};
+pub use pdf::write_pdf;

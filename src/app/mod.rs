@@ -11,7 +11,7 @@ use iced::{Element, Fill, Subscription, Task};
 use crate::common::date::Date;
 use crate::database::{Database, DatabaseError};
 use crate::engine::standings::{Standing, standings};
-use crate::export;
+use crate::export::{self, Listing};
 use crate::model::participants::{Participant, ParticipantStatus};
 use crate::model::players::{Player, PlayerId};
 use crate::model::rounds::{
@@ -74,6 +74,23 @@ enum Question {
     ChangeResult(RoundNumber, BoardNumber, GameResult),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    /// The players, the rounds and the standings
+    Excel,
+    /// Only what is on the screen, to print it
+    Pdf,
+}
+
+impl ExportFormat {
+    fn extension(self) -> &'static str {
+        match self {
+            ExportFormat::Excel => "xlsx",
+            ExportFormat::Pdf => "pdf",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     Menu(menu::Message),
@@ -84,7 +101,7 @@ pub enum Message {
     TournamentForm(tournament_form::Message),
     PlayerForm(player_form::Message),
     /// None when the dialog to choose the file was cancelled
-    ExportFileChosen(Option<PathBuf>),
+    ExportFileChosen(ExportFormat, Option<PathBuf>),
     NoticeAccepted,
     NoticeCancelled,
     FocusNext,
@@ -196,8 +213,8 @@ impl App {
                 }
             }
 
-            Message::ExportFileChosen(Some(file)) => self.export_to_excel(file),
-            Message::ExportFileChosen(None) => {}
+            Message::ExportFileChosen(format, Some(file)) => self.export(format, file),
+            Message::ExportFileChosen(_, None) => {}
 
             Message::NoticeAccepted => {
                 let question = self.notice.take().and_then(|notice| notice.question);
@@ -277,7 +294,8 @@ impl App {
         match command {
             Command::NewTournament | Command::Quit => true,
             Command::OpenTournament => false,
-            Command::CloseTournament | Command::DeleteTournament | Command::ExportToExcel => true,
+            Command::CloseTournament | Command::DeleteTournament => true,
+            Command::ExportToExcel | Command::ExportToPdf => true,
 
             Command::EditTournament | Command::CloseRegistration => is_draft,
             Command::ReopenRegistration | Command::StartTournament => is_ready,
@@ -349,7 +367,14 @@ impl App {
             }
             Command::ExportToExcel => {
                 if let Some(tournament) = &self.tournament {
-                    return Ok(choose_excel_file(tournament.name()));
+                    return Ok(choose_file(ExportFormat::Excel, tournament.name()));
+                }
+            }
+            Command::ExportToPdf => {
+                if let (Some(tournament), Some(listing)) = (&self.tournament, self.shown_listing())
+                {
+                    let name = format!("{} - {}", tournament.name(), listing.name);
+                    return Ok(choose_file(ExportFormat::Pdf, &name));
                 }
             }
             Command::Quit => return Ok(iced::exit()),
@@ -730,19 +755,36 @@ impl App {
         Ok(())
     }
 
-    fn export_to_excel(&mut self, mut file: PathBuf) {
-        let Some(tournament) = &self.tournament else {
+    fn shown_listing(&self) -> Option<Listing> {
+        let tournament = self.tournament.as_ref()?;
+        let listing = match (&self.view, self.shown_round()) {
+            (View::Standings(_), _) => export::standings(tournament),
+            (View::Round(_), Some(round)) => export::round(tournament, round),
+            _ => export::players(tournament),
+        };
+        Some(listing)
+    }
+
+    fn export(&mut self, format: ExportFormat, mut file: PathBuf) {
+        let (Some(tournament), Some(listing)) = (&self.tournament, self.shown_listing()) else {
             return;
         };
         // Not every system adds the extension. The name can have other dots, as in "Open v1.2"
-        if file.extension().is_none_or(|extension| extension != "xlsx") {
-            file.as_mut_os_string().push(".xlsx");
+        let extension = format.extension();
+        if file.extension().is_none_or(|current| current != extension) {
+            file.as_mut_os_string().push(format!(".{extension}"));
         }
-        let text = match export::write_excel(tournament, &file) {
+        let result = match format {
+            ExportFormat::Excel => {
+                export::write_excel(tournament, &file).map_err(|error| error.to_string())
+            }
+            ExportFormat::Pdf => export::write_pdf(tournament.name(), &listing, &file)
+                .map_err(|error| error.to_string()),
+        };
+        self.show(match result {
             Ok(()) => format!("Se ha guardado {}.", file.display()),
             Err(error) => format!("No se ha podido guardar {} ({error}).", file.display()),
-        };
-        self.show(text);
+        });
     }
 
     /// Iced does not move the focus with the Tab key by itself.
@@ -854,16 +896,21 @@ fn select_neighbor<T: Copy + PartialEq>(
 }
 
 /// Opens the dialog of the system to choose where to save.
-fn choose_excel_file(tournament_name: &str) -> Task<Message> {
+fn choose_file(format: ExportFormat, name: &str) -> Task<Message> {
+    let (title, kind) = match format {
+        ExportFormat::Excel => ("Exportar a Excel", "Libro de Excel"),
+        ExportFormat::Pdf => ("Exportar a PDF", "Documento PDF"),
+    };
+    let extension = format.extension();
     // These characters are not valid in the name of a file on Windows
-    let name = tournament_name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
+    let name = name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
     let dialog = rfd::AsyncFileDialog::new()
-        .set_title("Exportar a Excel")
-        .add_filter("Libro de Excel", &["xlsx"])
-        .set_file_name(format!("{name}.xlsx"))
+        .set_title(title)
+        .add_filter(kind, &[extension])
+        .set_file_name(format!("{name}.{extension}"))
         .save_file();
-    Task::perform(dialog, |file| {
-        Message::ExportFileChosen(file.map(|file| file.path().to_path_buf()))
+    Task::perform(dialog, move |file| {
+        Message::ExportFileChosen(format, file.map(|file| file.path().to_path_buf()))
     })
 }
 

@@ -11,16 +11,19 @@ publish = false
 directories = "6.0.0"
 iced = "0.14"
 jiff = "1.1"
+krilla = "0.8"
 rfd = "0.18"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rust_xlsxwriter = "0.107"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
+skrifa = "0.42"
 tracing = "0.1.44"
 
 [dev-dependencies]
 calamine = "0.40"
 iced_test = "0.14"
+lopdf = { version = "0.48", default-features = false }
 tempfile = "3.27.0"
 
 # The interface is too slow to test without some optimization
