@@ -5,6 +5,7 @@
 //! its position in the line, and the positions in this module are the ones of the document.
 
 mod build;
+mod check;
 mod parse;
 mod write;
 
@@ -13,6 +14,7 @@ use std::fmt;
 use crate::model::tournaments::ValidationProblem;
 
 pub use build::ImportedTournament;
+pub use check::{Difference, Report, check};
 pub use parse::TrfFile;
 pub use write::write;
 

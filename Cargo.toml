@@ -5,9 +5,11 @@ edition = "2024"
 description = "Desktop application to run chess tournaments with the FIDE rules"
 repository = "https://github.com/andrewyernau/pallas"
 license = "MIT"
+default-run = "pallas"
 publish = false
 
 [dependencies]
+clap = { version = "4.6", features = ["derive"] }
 directories = "6.0.0"
 iced = "0.14"
 jiff = "1.1"

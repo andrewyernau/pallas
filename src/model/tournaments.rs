@@ -735,6 +735,14 @@ impl Tournament {
         (next <= self.config.number_of_rounds).then_some(next)
     }
 
+    /// How the tournament was when that round was about to be paired.
+    pub(crate) fn before_round(&self, round: RoundNumber) -> Tournament {
+        let mut tournament = self.clone();
+        tournament.rounds.retain(|other| other.number < round);
+        tournament.status = TournamentStatus::InProgress;
+        tournament
+    }
+
     /// The bye that the participant asked for in that round.
     pub fn requested_bye(&self, participant: ParticipantId, round: RoundNumber) -> Option<ByeKind> {
         self.requested_byes

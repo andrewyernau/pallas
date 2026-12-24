@@ -20,6 +20,18 @@ Download the file for your system from the [latest version](https://github.com/a
 
 The program is not signed yet, so Windows and macOS warn the first time that you open it. On Windows choose "More info" and "Run anyway". On macOS allow it in the privacy and security settings.
 
+## Checking and generating tournaments
+
+The download also has `pallas-cli`, a program for the terminal. It pairs again every round of a TRF26 file, calculates the points and the ranks, and shows what is different. It can also play random tournaments with the number of players, the rounds and the results that you choose.
+
+```sh
+pallas-cli check tournament.trf
+pallas-cli standings tournament.trf --tie-breaks BH/C1,BH,SB
+pallas-cli generate --players 80 --rounds 9 --baku --count 10 --output tournaments
+```
+
+Every option is explained in `pallas-cli generate --help`.
+
 ## Building it
 
 You need a recent stable version of [Rust](https://rustup.rs) and a C compiler, because SQLite is compiled with the application.

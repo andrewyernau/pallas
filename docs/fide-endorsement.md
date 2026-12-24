@@ -17,8 +17,8 @@ The requirements come from article 7 of [C.02.03](https://handbook.fide.com/chap
 | Interface in English | 7.1.3 | Missing, the interface is only in Spanish |
 | Full user manual or online help | 7.1.3 | Missing |
 | Import and export tournaments in TRF26 and the older versions | 7.1.3 and 7.2.1 | Done for individual Swiss tournaments, see below |
-| Free checker of pairings and tie-breaks for the command line | 7.1.3 and 7.2.3 | Missing |
-| Free generator of random tournaments | 7.1.3 and 7.2.4 | Missing |
+| Free checker of pairings and tie-breaks for the command line | 7.1.3 and 7.2.3 | Done with `pallas-cli check` and `pallas-cli standings` |
+| Free generator of random tournaments | 7.1.3 and 7.2.4 | Done with `pallas-cli generate` |
 | A controlled environment for the tests of the commission | 7.1.3 | Missing |
 
 Changing the pairings by hand is allowed as long as it does not compromise the declared system (7.1.4). Pallas does not offer it yet.
@@ -35,12 +35,18 @@ Pallas writes TRF26 and also reads the older files, with their XXR, XXC and XXA 
 
 The arbiters, the date of each round, and the sex and the date of birth of the players are not written yet. They are mandatory or checked in a report for rating.
 
+## Checker and generator
+
+The checker repeats the pairings, the points and the ranks of a file with the same engine as the application. A TRF26 file does not have the values of the tie-breaks, only the ranks that come from them, so `pallas-cli standings` shows the values to compare them with another program.
+
+The regulations leave the details of both tools to the TEC Manual of the commission, which we have not found published.
+
 ## Evidence
 
 | What | How it is checked | Where |
 | --- | --- | --- |
 | Pairings of the Dutch system | Every round of random tournaments must be the same as in bbpPairings 6.0, an independent program | A sample in `cargo test`, and 1,000 tournaments in every pull request with `tests/tools/compare_with_bbp_pairings.sh` |
-| Baku acceleration | bbpPairings must accept the tournaments that Pallas pairs | `tests/baku_acceleration.rs`, by hand |
+| Baku acceleration | bbpPairings must accept the random tournaments that Pallas generates, with and without it | 1,000 tournaments in every pull request with the same script |
 | Tie-breaks | The values must be the same as in TieBreakServer, the reference of the Technical Commission | A sample in `cargo test`. The 55 codes were also compared by hand in 800 tournaments, without differences |
 | Tournament file | A tournament that is exported and imported again must have the same rounds, boards and standings, and bbpPairings must accept the file | `tests/trf.rs`, with a sample in `cargo test` and 1,000 tournaments in every pull request. bbpPairings also accepted by hand 5,024 exported tournaments, and TieBreakServer read 200 of them with the same tie-breaks |
 | Life of the tournament and its rounds | TLC visits every state of a small tournament, and the Rust code must accept and reject the same steps | `spec/check.sh`, in every pull request |
@@ -48,7 +54,7 @@ The arbiters, the date of each round, and the sex and the date of birth of the p
 
 The specification covers the order of the operations and the basic rules, such as not meeting the same opponent twice. It does not cover the criteria of the Dutch system, which are checked against bbpPairings, nor the interface or the database.
 
-The comparison with bbpPairings has one known difference. In accelerated tournaments that program does not round the upper group to an even number, as article 1.2 of C.04.7 asks, so the tests give it the virtual points explicitly. It also has other codes for the systems of 2026, so the line 192 is removed before giving it the files.
+The comparison with bbpPairings has one known difference. In accelerated tournaments that program does not round the upper group to an even number, as article 1.2 of C.04.7 asks, so the files give it the virtual points explicitly. It also has other codes for the systems of 2026, so the line 192 is removed before giving it the files.
 
 ## What we still have to ask
 
