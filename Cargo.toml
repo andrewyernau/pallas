@@ -26,7 +26,7 @@ unicode-normalization = "0.1.26"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
-calamine = "0.40"
+calamine = "0.41"
 iced_test = "0.14"
 lopdf = { version = "0.48", default-features = false }
 tempfile = "3.27.0"
